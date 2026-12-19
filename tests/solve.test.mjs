@@ -1,3 +1,4 @@
+import { calibrate } from "../core/calibrate.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parse, ms } from "../core/trace.ts";
@@ -104,6 +105,34 @@ test("differential oracle: 2000 networks, 250000 assignments, every feasible gap
     verify(certificate(src, s), src);
     const audit = scan(t);
     assert.equal(audit === null, ok.length === 0, src);
+    const choices = calibrate(t);
+    const ambiguous =
+      new Set(ok.map((x) => Math.sign(Number(gap(t, x))))).size > 1;
+    for (let index = 0; index < 3; index++) {
+      for (const tick of ticks) {
+        const possible = ok
+          .filter((x) => x[index + 1] === tick)
+          .map((x) => gap(t, x));
+        const expected =
+          !ambiguous || !possible.length
+            ? []
+            : possible.every((g) => g > 0n)
+              ? ["A"]
+              : possible.every((g) => g < 0n)
+                ? ["B"]
+                : [];
+        assert.deepEqual(
+          choices
+            .filter((c) => c.index === index && c.low <= tick && c.high >= tick)
+            .map((c) => c.first),
+          expected,
+          src,
+        );
+      }
+    }
+    for (const c of choices) {
+      assert.ok(c.low <= c.high && c.low >= -2n && c.high <= 2n, src);
+    }
     if (!ok.length) continue;
     const seen = new Set();
     for (const [category, pairs] of Object.entries(audit)) {

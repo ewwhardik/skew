@@ -20,7 +20,7 @@ export type Scan = Record<Category, Bucket>;
 // All-pairs closure, independently of the proof-producing single-query solver.
 // Eliminating the reference vertex gives an initial bound high[j] - low[i]
 // for correction[j] - correction[i]. Every pair starts with a finite bound.
-function distances(trace: Trace) {
+export function distances(trace: Trace) {
   const d = trace.clocks.map((from, i) =>
     trace.clocks.map((to, j) => (i === j ? 0n : to.high - from.low)),
   );

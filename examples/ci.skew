@@ -1,0 +1,34 @@
+title GitHub Actions run 50462800499
+# Assumes UTC labels are truncated to seconds with no other clock error.
+# Origin 2026-12-19T08:00:48.000Z. Each reported timestamp has its own rounding error.
+# Job 155706009113
+clock j1-start 0 999.999
+clock j1-end 0 999.999
+span j1a j1-start 0 0 Start browsers
+span j1b j1-end 103000 103000 End browsers
+link j1a.start j1b.end 0 103999.999
+# Job 155706009338
+clock j2-start 0 999.999
+clock j2-end 0 999.999
+span j2a j2-start 3000 3000 Start precision (22.18.0)
+span j2b j2-end 14000 14000 End precision (22.18.0)
+link j2a.start j2b.end 0 11999.999
+# Job 155706009377
+clock j3-start 0 999.999
+clock j3-end 0 999.999
+span j3a j3-start 5000 5000 Start precision (24)
+span j3b j3-end 15000 15000 End precision (24)
+link j3a.start j3b.end 0 10999.999
+# Job 155706009450
+clock j4-start 0 999.999
+clock j4-end 0 999.999
+span j4a j4-start 6000 6000 Start precision (26)
+span j4b j4-end 16000 16000 End precision (26)
+link j4a.start j4b.end 0 10999.999
+# Job 155706539686
+clock j5-start 0 999.999
+clock j5-end 0 999.999
+span j5a j5-start 111000 111000 Start publish
+span j5b j5-end 120000 120000 End publish
+link j5a.start j5b.end 0 9999.999
+compare j1b.end j5a.start

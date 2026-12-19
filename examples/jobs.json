@@ -1,0 +1,40 @@
+{
+  "jobs": [
+    {
+      "completed_at": "2026-12-19T08:02:31Z",
+      "id": 155706009113,
+      "name": "browsers",
+      "run_id": 50462800499,
+      "started_at": "2026-12-19T08:00:48Z"
+    },
+    {
+      "completed_at": "2026-12-19T08:01:02Z",
+      "id": 155706009338,
+      "name": "precision (22.18.0)",
+      "run_id": 50462800499,
+      "started_at": "2026-12-19T08:00:51Z"
+    },
+    {
+      "completed_at": "2026-12-19T08:01:03Z",
+      "id": 155706009377,
+      "name": "precision (24)",
+      "run_id": 50462800499,
+      "started_at": "2026-12-19T08:00:53Z"
+    },
+    {
+      "completed_at": "2026-12-19T08:01:04Z",
+      "id": 155706009450,
+      "name": "precision (26)",
+      "run_id": 50462800499,
+      "started_at": "2026-12-19T08:00:54Z"
+    },
+    {
+      "completed_at": "2026-12-19T08:02:48Z",
+      "id": 155706539686,
+      "name": "publish",
+      "run_id": 50462800499,
+      "started_at": "2026-12-19T08:02:39Z"
+    }
+  ],
+  "total_count": 5
+}

@@ -1,3 +1,4 @@
+import { fromActions } from "./core/actions.ts";
 import { createReadStream } from "node:fs";
 import { parse, MAX_BYTES, ms } from "./core/trace.ts";
 import { solve, verdict, alternatives } from "./core/solve.ts";
@@ -24,6 +25,7 @@ async function read(file: string, limit: number) {
 const help = `node cli.ts [--proof] TRACE
 node cli.ts --verify PROOF [TRACE]
 node cli.ts --jaeger RADIUS_MS FILE
+node cli.ts --actions FILE
 node cli.ts --scan TRACE
 Use - for stdin. Gaps are B minus A in milliseconds.
 Exit: 0 success, 1 invalid input or proof, 2 contradictory trace.`;
@@ -44,6 +46,10 @@ function printScan(result: Scan) {
 
 async function main(args: string[]) {
   const [first, second, third] = args;
+  if (first === "--actions" && args.length === 2) {
+    process.stdout.write(fromActions(await read(second, JSON_LIMIT)));
+    return;
+  }
   if (first === "--jaeger" && args.length === 3) {
     process.stdout.write(fromJaeger(await read(third, JSON_LIMIT), second));
     return;
