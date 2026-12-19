@@ -23,7 +23,7 @@ import {
 } from "lucide-preact";
 import { parse, ms, withPair, TraceError } from "../core/trace.ts";
 import type { Span, Trace } from "../core/trace.ts";
-import { solve, replay, verdict } from "../core/solve.ts";
+import { solve, replay, verdict, alternatives } from "../core/solve.ts";
 import type { Solution } from "../core/solve.ts";
 import { certificate, verify, PROOF_BYTES } from "../core/proof.ts";
 import { fromJaeger } from "../core/jaeger.ts";
@@ -320,6 +320,7 @@ function Result({ s, delta, raw, observed, showProof, seek }: ResultProps) {
         ? "Both events must happen at the same time."
         : `${low >= 0n ? "B" : "A"} follows ${low >= 0n ? "A" : "B"} by ${ms(low >= 0n ? low : -high)} to ${ms(low >= 0n ? high : -low)} ms.`;
   const gap = raw ? observed : delta;
+  const position = gap < low ? low : gap > high ? high : gap;
   return (
     <div class="result">
       <div class="resulthead">
@@ -345,14 +346,14 @@ function Result({ s, delta, raw, observed, showProof, seek }: ResultProps) {
             class="scrub"
             type="range"
             aria-label="Replay gap"
-            aria-valuetext={signed(delta) + " milliseconds"}
+            aria-valuetext={signed(position) + " milliseconds"}
             min={String(low)}
             max={String(high)}
             step="1"
-            value={String(delta)}
+            value={String(position)}
             style={{
               "--progress":
-                (100 * Number(delta - low)) / Number(high - low) + "%",
+                (100 * Number(position - low)) / Number(high - low) + "%",
             }}
             onInput={(e) => seek(BigInt(e.currentTarget.value))}
           />
@@ -385,6 +386,7 @@ function Proof({
   exportProof: () => void;
 }) {
   const lines = source.replaceAll("\r\n", "\n").split("\n");
+  const choices = s.kind === "conflict" ? alternatives(t, s.cycle) : [];
   function citations(path: number[]) {
     return path.length ? (
       path.map((ref) => (
@@ -412,6 +414,27 @@ function Proof({
             itself. Check their delay and clock assumptions.
           </p>
           {citations(s.cycle)}
+          <h3>What would make this possible?</h3>
+          {choices.length ? (
+            <>
+              <p>
+                Each option shows the smallest change to one bound that would
+                allow a valid timeline. Check the measurement before editing the
+                trace.
+              </p>
+              {choices.map((c) => (
+                <p class="cite" key={c.line}>
+                  Line {c.line} · Move the {c.side} bound to {ms(c.value)} ms
+                  (change of {ms(c.slack)} ms).
+                </p>
+              ))}
+            </>
+          ) : (
+            <p>
+              No single clock or delay bound can restore consistency within the
+              input limits.
+            </p>
+          )}
         </>
       ) : (
         <>

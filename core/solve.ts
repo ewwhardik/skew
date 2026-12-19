@@ -39,7 +39,7 @@ function shortest(size: number, edges: Edge[], root: number) {
     }
     if (last === -1) break;
   }
-  // Each clock connects both ways to zero, so every distance is finite.
+  // All callers select a root from which every vertex is reachable.
   return { d: d as bigint[], prev, last };
 }
 
@@ -120,4 +120,34 @@ export function verdict(s: Solution) {
   if (a === 0n) return "A first or tied";
   if (b === 0n) return "B first or tied";
   return "Order uncertain";
+}
+
+// A single inequality can resolve a contradiction only if it lies on this
+// negative cycle. Without u -> v, every vertex remains reachable from v:
+// a simple path starting at v never uses an edge back into v.
+export function alternatives(t: Trace, cycle: number[]) {
+  const edges = edgesOf(t);
+  return cycle.flatMap((ref) => {
+    const e = edges.find((edge) => edge.ref === ref)!;
+    const rest = shortest(
+      t.clocks.length + 1,
+      edges.filter((edge) => edge !== e),
+      e.v,
+    );
+    if (rest.last !== -1) return [];
+    // Reinstating the edge cannot make a negative cycle exactly when
+    // its new weight plus the shortest return path is nonnegative.
+    const slack = -rest.d[e.u] - e.w;
+    const line = Math.abs(ref);
+    const link = t.links.find((l) => l.line === line);
+    const rule = link ?? t.clocks.find((c) => c.line === line)!;
+    const value = ref < 0 ? rule.low - slack : rule.high + slack;
+    if (
+      (link && value < 0n) ||
+      value < -999999999999999n ||
+      value > 999999999999999n
+    )
+      return [];
+    return [{ line, side: ref < 0 ? "lower" : "upper", value, slack }];
+  });
 }

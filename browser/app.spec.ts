@@ -58,6 +58,7 @@ test("load conflict and recover via example chooser", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText(
     "link task.end call.end",
   );
+  await expect(page.getByRole("dialog")).toContainText("lower bound to 0 ms");
   await page.keyboard.press("Escape");
   await menu.selectOption({ label: "Photo finish" });
   await expect(page.getByText("Always simultaneous")).toBeVisible();

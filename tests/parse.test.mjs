@@ -1,9 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parse, TraceError, ms, micros } from "../core/trace.ts";
+import { parse, TraceError, ms, micros, withPair } from "../core/trace.ts";
 
 const base =
   "clock api -1 1\nspan get api -2.01 0.000 GET /cart\ncompare get.start get.end";
+test("changing a comparison preserves comments, evidence and line endings", () => {
+  const src = "# compare x y\r\n" + base.replaceAll("\n", "\r\n") + "\r\n";
+  assert.equal(
+    withPair(src, "get.end", "get.start"),
+    src.replace("get.start get.end", "get.end get.start"),
+  );
+});
 test("CRLF, whitespace, full-line comments, negative time, labels", () => {
   const t = parse(
     "# comment\r\n\t" + base.replaceAll(" ", "\t").replaceAll("\n", "\r\n"),

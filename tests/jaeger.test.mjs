@@ -6,6 +6,15 @@ import { parse } from "../core/trace.ts";
 import { solve } from "../core/solve.ts";
 
 const sample = readFileSync("examples/jaeger.json", "utf8");
+test("out-of-order spans from one process share a correction", () => {
+  const raw = JSON.parse(sample);
+  raw.data[0].spans.reverse();
+  raw.data[0].spans[0].processID = "p1";
+  const t = parse(fromJaeger(JSON.stringify(raw), "2"));
+  assert.equal(t.clocks.length, 1);
+  assert.equal(t.spans[1].start, 0n);
+  assert.equal(solve(t).min.delta, 1599n);
+});
 test("Jaeger conversion uses process IDs, exact epoch subtraction and no implicit links", () => {
   const t = parse(fromJaeger(sample.replace('"store"', '"cart"'), "1.25"));
   assert.equal(t.clocks.length, 2);

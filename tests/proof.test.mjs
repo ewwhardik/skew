@@ -86,6 +86,23 @@ test("CLI file and pipe round trip", () => {
   assert.match(run(["-"], example("retry")).stdout, /A always first/);
   assert.equal(run(["examples/conflict.skew"]).status, 2);
 });
+test("CLI help, Jaeger conversion and argument handling", () => {
+  assert.match(run(["--help"]).stdout, /--verify/);
+  assert.match(
+    run(["--jaeger", "2", "examples/jaeger.json"]).stdout,
+    /clock c1-cart -2 2/,
+  );
+  for (const args of [
+    [],
+    ["--verify", "-", "-"],
+    ["--proof"],
+    ["--unk"],
+    ["x", "y"],
+  ])
+    assert.equal(run(args).status, 1);
+  assert.equal(run(["--verify", "-"], good).status, 0);
+  assert.match(run(["--proof", "-"], example("conflict")).stdout, /"cycle"/);
+});
 test("CLI reports invalid inputs on stderr with no result", () => {
   for (const source of [
     "",

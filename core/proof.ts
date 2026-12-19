@@ -95,10 +95,6 @@ export function verify(text: string, expected?: string) {
   let doc;
   try {
     doc = JSON.parse(text);
-    // A canonical encoding also rejects repeated JSON keys and rounded numeric literals.
-    requireProof(
-      JSON.stringify(doc, null, 2) + "\n" === text.replaceAll("\r\n", "\n"),
-    );
   } catch {
     throw new Error("Invalid proof encoding. Use the original exported JSON.");
   }
@@ -114,5 +110,10 @@ export function verify(text: string, expected?: string) {
     checkBound(t, doc.min, false);
     checkBound(t, doc.max, true);
   }
+  // Only pretty-print after checking the depth and shape. Canonical encoding
+  // also rejects repeated JSON keys and rounded numeric literals.
+  requireProof(
+    JSON.stringify(doc, null, 2) + "\n" === text.replaceAll("\r\n", "\n"),
+  );
   return t;
 }

@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
 import { parse, MAX_BYTES, ms } from "./core/trace.ts";
-import { solve, verdict } from "./core/solve.ts";
+import { solve, verdict, alternatives } from "./core/solve.ts";
 import { certificate, verify, PROOF_BYTES } from "./core/proof.ts";
 import { fromJaeger, JSON_LIMIT } from "./core/jaeger.ts";
 
@@ -67,8 +67,14 @@ async function main(args: string[]) {
       console.log(
         "B - A: [" + ms(s.min.delta) + ", " + ms(s.max.delta) + "] ms",
       );
-    else
+    else {
       console.log("Contradiction on lines " + s.cycle.map(Math.abs).join(", "));
+      for (const c of alternatives(t, s.cycle)) {
+        console.log(
+          `Possible change: line ${c.line}, ${c.side} bound to ${ms(c.value)} ms`,
+        );
+      }
+    }
   }
   if (s.kind === "conflict") process.exitCode = 2;
 }
