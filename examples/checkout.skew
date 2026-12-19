@@ -1,0 +1,20 @@
+title Checkout timeout
+# Corrections are added to recorded times. All values are milliseconds.
+clock gateway 0 0
+clock checkout -12 14
+clock inventory -16 20
+clock payments -42 36
+clock ledger -32 40
+
+span request gateway 0 204 POST /checkout
+span order checkout 24 266 Create order
+span stock inventory 48 108 Reserve stock
+span charge payments 124 212 Capture payment
+span entry ledger 170 244 Write ledger
+
+link request.start order.start 14 34
+link order.start stock.start 12 32
+link stock.end charge.start 4 30
+link charge.start entry.start 24 56
+link entry.end order.end 6 42
+compare request.end charge.end

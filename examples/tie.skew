@@ -1,0 +1,10 @@
+title Photo finish
+clock camera 0 0
+clock lane-1 -25 25
+clock lane-2 -25 25
+span frame camera 200 220 Finish window
+span red lane-1 0 196 Red lane
+span blue lane-2 0 215 Blue lane
+link frame.start red.end 4 4
+link frame.start blue.end 4 4
+compare red.end blue.end

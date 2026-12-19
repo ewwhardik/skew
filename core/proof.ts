@@ -1,0 +1,118 @@
+import type { Bound, Solution } from "./solve.ts";
+import { ms, parse } from "./trace.ts";
+import type { Trace } from "./trace.ts";
+
+function pack({ delta, offsets, path }: Bound) {
+  return { gapMs: ms(delta), correctionsMs: offsets.slice(1).map(ms), path };
+}
+export function certificate(source: string, s: Solution) {
+  const evidence =
+    s.kind === "conflict"
+      ? { cycle: s.cycle }
+      : { min: pack(s.min), max: pack(s.max) };
+  return (
+    JSON.stringify({ format: "skew/1", source, ...evidence }, null, 2) + "\n"
+  );
+}
+
+function requireProof(condition: unknown): asserts condition {
+  if (!condition) throw new Error("Invalid proof");
+}
+function decimal(value: unknown) {
+  requireProof(
+    typeof value === "string" &&
+      /^-?(0|[1-9]\d{0,15})(\.\d{1,3})?$/.test(value),
+  );
+  const [integer, fraction = ""] = value.split(".");
+  const exact = BigInt(integer + fraction.padEnd(3, "0"));
+  requireProof(ms(exact) === value);
+  return exact;
+}
+
+// Verify by substitution and telescoping only. No solver or graph imports.
+// Walk the cited input lines, rebuilding a single inequality at a time.
+function chain(t: Trace, refs: unknown, start?: number, end?: number) {
+  requireProof(Array.isArray(refs) && refs.length <= t.clocks.length + 1);
+  let first = start,
+    cursor = start,
+    total = 0n;
+  for (const ref of refs) {
+    requireProof(Number.isSafeInteger(ref) && ref !== 0);
+    const line = Math.abs(ref);
+    const link = t.links.find((l) => l.line === line);
+    const clock = t.clocks.findIndex((c) => c.line === line);
+    const rule = link ?? t.clocks[clock];
+    requireProof(rule);
+    const x = link ? link.from.clock : 0,
+      y = link ? link.to.clock : clock + 1;
+    const recorded = link ? link.to.time - link.from.time : 0n;
+    const from = ref > 0 ? x : y;
+    first ??= from;
+    requireProof(cursor === undefined || cursor === from);
+    cursor = ref > 0 ? y : x;
+    total += ref > 0 ? rule.high - recorded : recorded - rule.low;
+  }
+  requireProof(cursor === (end ?? first));
+  return total;
+}
+
+function fields(
+  value: unknown,
+  keys: string,
+): asserts value is Record<string, unknown> {
+  requireProof(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).sort().join(",") === keys,
+  );
+}
+function checkBound(t: Trace, b: unknown, upper: boolean) {
+  fields(b, "correctionsMs,gapMs,path");
+  const values = b.correctionsMs;
+  requireProof(Array.isArray(values) && values.length === t.clocks.length);
+  const x = [0n, ...values.map(decimal)];
+  t.clocks.forEach((c, i) =>
+    requireProof(c.low <= x[i + 1] && x[i + 1] <= c.high),
+  );
+  for (const l of t.links) {
+    const gap = l.to.time + x[l.to.clock] - l.from.time - x[l.from.clock];
+    requireProof(l.low <= gap && gap <= l.high);
+  }
+  const { a, b: event } = t;
+  const diff = x[event.clock] - x[a.clock];
+  requireProof(decimal(b.gapMs) === event.time - a.time + diff);
+  requireProof(
+    upper
+      ? chain(t, b.path, a.clock, event.clock) === diff
+      : chain(t, b.path, event.clock, a.clock) === -diff,
+  );
+}
+
+export const PROOF_BYTES = 262144;
+export function verify(text: string, expected?: string) {
+  requireProof(text.length <= PROOF_BYTES);
+  let doc;
+  try {
+    doc = JSON.parse(text);
+    // A canonical encoding also rejects repeated JSON keys and rounded numeric literals.
+    requireProof(
+      JSON.stringify(doc, null, 2) + "\n" === text.replaceAll("\r\n", "\n"),
+    );
+  } catch {
+    throw new Error("Invalid proof encoding. Use the original exported JSON.");
+  }
+  requireProof(doc?.format === "skew/1" && typeof doc.source === "string");
+  if (expected !== undefined && expected !== doc.source)
+    throw new Error("Proof belongs to a different trace");
+  const t = parse(doc.source);
+  if (Object.hasOwn(doc, "cycle")) {
+    fields(doc, "cycle,format,source");
+    requireProof(chain(t, doc.cycle) < 0n);
+  } else {
+    fields(doc, "format,max,min,source");
+    checkBound(t, doc.min, false);
+    checkBound(t, doc.max, true);
+  }
+  return t;
+}

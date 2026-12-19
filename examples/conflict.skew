@@ -1,0 +1,9 @@
+title Impossible handoff
+clock web -25 25
+clock worker -50 50
+span call web 0 40 Call worker
+span task worker 2 42 Process task
+# The worker alone took the whole round trip. Both hops require time too.
+link call.start task.start 1 8
+link task.end call.end 1 8
+compare task.end call.end

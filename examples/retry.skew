@@ -1,0 +1,13 @@
+title Duplicate retry
+clock client 0 0
+clock queue -60 60
+clock worker -90 90
+clock storage -100 100
+span retry client 0 142 Retry
+span push queue 20 66 Enqueue
+span work worker 44 132 Process
+span save storage 100 150 Commit
+link retry.start push.start 4 10
+link push.end work.start 0 12
+link work.end save.start 6 16
+compare retry.end save.end
