@@ -319,14 +319,16 @@ export function Timeline({
                       )}
                       <button
                         class="bar"
-                        aria-label={"Inspect " + label}
+                        aria-label={
+                          "Inspect " + label + " " + ms(end - start) + " ms"
+                        }
                         title={
                           label + " · " + ms(end - start) + " ms · Inspect span"
                         }
                         onClick={() => inspect(span)}
                         style={{ left: left + "%", width: width + "%" }}
                       >
-                        <span>{label}</span>
+                        <span>{label} </span>
                         <span class="duration">{ms(end - start)} ms</span>
                       </button>
                     </div>

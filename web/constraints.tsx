@@ -166,7 +166,7 @@ export function Constraints({
             <tr>
               {columns.map((x, i) => (
                 <th key={i} scope="col">
-                  {x}
+                  {x || (tab === 0 ? "Edit" : "Open")}
                 </th>
               ))}
             </tr>

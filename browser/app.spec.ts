@@ -396,3 +396,20 @@ test("focus rescales to the comparison and restores the surrounding trace", asyn
   await page.getByText("All spans").click();
   await expect(page.locator(".bar")).toHaveCount(5);
 });
+test("timeline names include visible durations and table actions have headings", async ({
+  page,
+}) => {
+  await expect(
+    page.getByRole("button", {
+      name: "Inspect POST /checkout 204 ms",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "Edit", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Spans/ }).click();
+  await expect(
+    page.getByRole("columnheader", { name: "Open", exact: true }),
+  ).toBeVisible();
+});
