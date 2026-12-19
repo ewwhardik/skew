@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "traceID": "a12041b2948d33c0",
+      "processes": {
+        "p1": { "serviceName": "cart" },
+        "p2": { "serviceName": "store" }
+      },
+      "spans": [
+        {
+          "traceID": "a12041b2948d33c0",
+          "spanID": "a111111100000000",
+          "operationName": "Update cart",
+          "processID": "p1",
+          "startTime": 1750100000000000,
+          "duration": 20000
+        },
+        {
+          "traceID": "a12041b2948d33c0",
+          "spanID": "b222222200000000",
+          "operationName": "Write item",
+          "processID": "p2",
+          "startTime": 1750100000002400,
+          "duration": 16001
+        }
+      ]
+    }
+  ]
+}

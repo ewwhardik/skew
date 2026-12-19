@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { parse, MAX_BYTES, ms } from "./core/trace.ts";
 import { solve, verdict } from "./core/solve.ts";
 import { certificate, verify, PROOF_BYTES } from "./core/proof.ts";
+import { fromJaeger, JSON_LIMIT } from "./core/jaeger.ts";
 
 async function read(file: string, limit: number) {
   const chunks: Buffer[] = [];
@@ -19,11 +20,16 @@ async function read(file: string, limit: number) {
 }
 const help = `node cli.ts [--proof] TRACE
 node cli.ts --verify PROOF [TRACE]
+node cli.ts --jaeger RADIUS_MS FILE
 Use - for stdin. Gaps are B minus A in milliseconds.
 Exit: 0 success, 1 invalid input or proof, 2 contradictory trace.`;
 
 async function main(args: string[]) {
   const [first, second, third] = args;
+  if (first === "--jaeger" && args.length === 3) {
+    process.stdout.write(fromJaeger(await read(third, JSON_LIMIT), second));
+    return;
+  }
   if (first === "--help") {
     console.log(help);
     return;
