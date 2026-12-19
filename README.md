@@ -29,6 +29,8 @@ To run the UI locally, use `npm ci` followed by `npm start` and visit [localhost
 
 ## Try to break it
 
+Start with **Scan pairs**. Of 40 cross-clock endpoint pairs in Checkout timeout, exactly one can reverse. Select that pair to inspect it. In Duplicate retry, three recorded orderings are impossible. Each finding opens the same comparison and proof tools as a manual selection.
+
 1. In the [demo](https://ewwhardik.github.io/skew/), switch to **Recorded**. The observed gap is +8 ms. Select **−20 ms**, **Tie**, then **+40 ms**. The offsets change while durations stay fixed. Stripes show the extent a span can occupy across all feasible settings.
 2. Click a span to inspect its endpoints, or change either event below the chart. Compare the start and end of one span. Its clock error cancels completely.
 3. Select **View proof** to see exactly which input lines bound the answer. **Export proof** downloads a self-contained JSON file including the trace and comments. Review sensitive data before sharing.
@@ -41,6 +43,15 @@ To run the UI locally, use `npm ci` followed by `npm start` and visit [localhost
 | [Duplicate retry](examples/retry.skew) | +52 to +80 ms, A always first |
 | [Photo finish](examples/tie.skew) | Exactly 0 ms despite different clock readings |
 | [Impossible handoff](examples/conflict.skew) | No feasible history, lines 7 and 8 contradict each other |
+| [Worker round trips](examples/worker.skew) | A measured exchange with an injected offset. Recorded +9.781 ms, feasible −0.332 to −0.073 ms |
+
+### Test a known answer on your own machine
+
+```sh
+node examples/capture.mjs | node cli.ts --scan -
+```
+
+[The experiment](examples/capture.mjs) measures three actual round trips to a local Node worker. The parent and worker sample a shared monotonic timer. Then it adds a constant to the worker readings so the received reply appears to precede the start of its task. The input supplies only broad clock bounds and the fact that each message took between zero and the whole round trip. The shift is disclosed in a comment. [The test](tests/capture.test.mjs) checks the known correction against the inferred window and repeats the analysis without the comment. Exact timings vary.
 
 ## CLI
 
@@ -49,10 +60,13 @@ node cli.ts --proof examples/checkout.skew > proof.json
 node cli.ts --verify proof.json examples/checkout.skew
 node cli.ts --proof examples/checkout.skew | node cli.ts --verify -
 node cli.ts --jaeger 1.25 examples/jaeger.json
+node cli.ts --scan examples/retry.skew
 node cli.ts examples/conflict.skew
 ```
 
-Use `-` for stdin. The optional original trace in `--verify` requires an exact source match including line endings. Without it, verification concerns the embedded evidence. The verifier expects the original exported JSON formatting including its final newline. Keep redirected files in UTF-8 without a BOM. Older Windows PowerShell versions may re-encode output. Use PowerShell 7.4+ or the browser download in that case.
+Use `-` for stdin. The optional original trace in `--verify` requires an exact source match including line endings. Without it, verification concerns the embedded evidence. JSON spacing, key order and final newline may change. Duplicate keys, noninteger citation literals and rounded line references are rejected. Keep redirected files in UTF-8 without a BOM. Older Windows PowerShell versions may re-encode output. Use PowerShell 7.4+ or the browser download in that case.
+
+`--scan` checks all unordered pairs on different clocks and prints counts plus the first five examples per category. The browser lists all findings with search and pagination. Both order endpoints by recorded time and break ties by input order. The recorded relation can be **ruled out**, **reversible** (both strict orders and a tie), a **possible tie** (one strict order and a tie), or **confirmed** for every feasible assignment. Ruled out takes precedence. Pairwise possibilities need not hold simultaneously. The exported proof covers the selected pair or the conflict.
 
 Exit **0** means success, including verification of a valid contradiction. Exit **1** means invalid input, invalid proof or I/O failure. Exit **2** means analysis found conflicting evidence. In that case `--proof` still writes a contradiction certificate.
 
@@ -94,6 +108,7 @@ Processes receive separate clocks even if their service names match. Skew prefix
 
 - **Exact integer time.** [The parser](core/trace.ts) converts decimal strings straight to bigint microseconds. Pixels and slider positions use numbers only for display and interaction.
 - **A graph of clocks.** [The solver](core/solve.ts) uses one vertex per clock plus a reference. It finds both extreme histories, all individual clock windows and a contradictory cycle when no history fits. [The derivation](docs/algorithm.md) includes a worked example, complexity and the replay rounding argument.
+- **Two searches with different representations.** [The scan](core/scan.ts) eliminates the reference and uses Floyd–Warshall to check all pairs. Before returning the scan, Skew cross-checks the selected cross-clock interval against the separately verified Bellman–Ford result.
 - **Independent checks.** [The verifier](core/proof.ts) substitutes offsets into the original inequalities and sums cited bounds. It shares parsing and formatting with the solver and has no runtime dependency on the search algorithm. A proof establishes mathematical consistency relative to its input. It does not authenticate the source.
 - **One engine.** [The CLI](cli.ts) and [browser](web/app.tsx) use the same TypeScript. The UI uses Preact, Lucide and locally bundled Geist fonts. The build uses esbuild. No trace is persisted on refresh. Save the trace or export a proof before leaving.
 
@@ -102,6 +117,9 @@ Processes receive separate clocks even if their service names match. Skew prefix
 | Test | What would make it fail |
 | --- | --- |
 | [Exhaustive comparison](tests/solve.test.mjs) | A mismatch against 250,000 explicit clock assignments across 2,000 seeded networks, including any intermediate replay or clock window |
+| [Scan](tests/scan.test.mjs) | A missed or repeated pair at maximum dimensions, reversed bounds, a wrong tie category or failure to detect a one-microsecond disagreement |
+| [Interchange](tests/interchange.test.mjs) | A bypassed source check, loss of precision, rejection of harmless formatting or confusion between Jaeger metadata and timestamps |
+| [Worker capture](tests/capture.test.mjs) | Exclusion of the known correction on either the saved example or a newly recorded exchange |
 | [Single-bound diagnostics](tests/alternatives.test.mjs) | A missed or nonminimal single-bound change in 300 additional small networks |
 | [Proof and CLI](tests/proof.test.mjs) | Altered witnesses, invented paths, malformed JSON, a source mismatch, incorrect process status or failure on the maximum network dimensions |
 | [Parsing](tests/parse.test.mjs) and [Jaeger](tests/jaeger.test.mjs) | Invalid decimals, encoding problems, rounding, duplicate keys, resource limits or unexpected errors during 1,500 seeded edits |
@@ -111,4 +129,4 @@ Reproduce coverage with `node --experimental-test-coverage --test tests/*.test.m
 
 ## AI disclosure
 
-OpenAI Codex researched the competition and prior work, chose the design, wrote the implementation, UI, tests and documentation, and ran the checks and deployment under participant direction. No AI service participates in analysis. The examples are synthetic. The repository includes the [technical walkthrough](docs/algorithm.md) for reviewing the reasoning and limitations.
+OpenAI Codex researched the competition and prior work, chose the design, wrote the implementation, UI, tests and documentation, and ran the checks and deployment under participant direction. No AI service participates in analysis. The worker experiment uses measured local timings with an injected offset. Other examples are synthetic. The repository includes the [technical walkthrough](docs/algorithm.md) for reviewing the reasoning and limitations.

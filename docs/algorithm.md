@@ -43,6 +43,18 @@ For a desired integer gap inside the interval, interpolate the two endpoint corr
 
 The JSON certificate carries the original trace and either two extremal assignments with signed input lines or a negative cycle. The checker in [proof.ts](../core/proof.ts) validates shape and encoding, substitutes every clock and link, checks the gap and walks each cited chain. The chain must start and end on the right clocks and its weight must equal the claimed correction difference. A cycle must close and sum to less than zero. This check never computes shortest paths. Intermediate replays and suggested edits are outside the certificate.
 
+## Scanning a trace without solving each pair
+
+The scan initializes a C by C matrix directly from clock bounds. An upper bound on x[j] − x[i] is high[j] − low[i]. This is the weight of the two-edge path through the reference. Set the diagonal to zero, tighten entries using every declared link, then use Floyd–Warshall to take the minimum over intermediate clocks. A negative diagonal means the trace contradicts itself.
+
+For every pair of endpoints on different clocks, add the forward bound to the recorded gap for the maximum. Subtract the reverse bound for the minimum. The recorded ordering is impossible when its sign does not occur anywhere in that interval. Zero is its own sign. If the observed relation survives, count the distinct possible signs to distinguish confirmed, two-way and three-way outcomes. Each interval is a separate statement. The witnesses for two pairs can require incompatible settings.
+
+This costs O(C³ + L + N²) time and O(C² + N²) space for N endpoints. The UI paginates results but the scan stores them all. At the input limits, 512 endpoints distributed as evenly as possible over 48 clocks yield 128,320 cross-clock pairs. The selected cross-clock pair is compared with its proof-producing solution, reversing the sign and swapping the bounds when necessary. The small-network tests also compare every pair against enumeration.
+
+## Measured example
+
+In [worker.skew](../examples/worker.skew), call 1 returned at 4.104 ms, yet its worker completion reads 13.885 ms. The recorded difference is +9.781 ms. Call 2 constrains the same worker clock. Its send time and the worker start require a correction of at least 4.232 − 14.345 = −10.113 ms. The worker end and reply require at most 4.918 − 14.772 = −9.854 ms. Substituting these limits gives [−0.332, −0.073] ms for call 1. The known correction, −9.918 ms, lies inside. The true end preceded the reply by 0.137 ms.
+
 ## Finding a possible measurement error
 
 Any one-bound relaxation capable of fixing the trace must touch the displayed negative cycle. For each candidate edge u → v, remove it and search from v. Every vertex stays reachable because a simple path from v never returns to v. A remaining negative cycle eliminates this candidate. Otherwise the least allowed replacement weight is −D(v, u). A smaller value would recreate a negative cycle, and that value suffices because every new cycle must use the restored edge. Convert back to the line's units and reject negative delays or out-of-range values. Different candidates are alternatives. They cannot identify which measurement was actually wrong.
