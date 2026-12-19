@@ -234,7 +234,8 @@ export function Timeline({
                       bottom = y(to);
                     const sign = bottom >= top ? 1 : -1;
                     const mid = top + (sign * rowHeight) / 2;
-                    const end = bottom - sign * 17;
+                    const direction = top === bottom ? -1 : sign;
+                    const end = bottom - direction * 17;
                     return (
                       <g key={line}>
                         <path
@@ -243,7 +244,7 @@ export function Timeline({
                         />
                         <path
                           class="arrow"
-                          d={`M${b - 4} ${end - 5 * sign}h8l-4 ${5 * sign}Z`}
+                          d={`M${b - 4} ${end - 5 * direction}h8l-4 ${5 * direction}Z`}
                         />
                       </g>
                     );
@@ -344,6 +345,9 @@ export function SpanInfo({
   choose: (which: "a" | "b", id: string) => void;
 }) {
   const clock = t.clocks[span.clock - 1];
+  const links = t.links.filter((l) =>
+    [l.to, l.from].some((e) => e.id.startsWith(span.id + ".")),
+  );
   return (
     <>
       <p>
@@ -374,15 +378,12 @@ export function SpanInfo({
         </div>
       ))}
       <h3>Related links</h3>
-      {t.links
-        .filter((l) =>
-          [l.to, l.from].some((e) => e.id.startsWith(span.id + ".")),
-        )
-        .map((l) => (
-          <p key={l.line}>
-            {l.from.id} → {l.to.id} · {ms(l.low)} to {ms(l.high)} ms
-          </p>
-        ))}
+      {!links.length && <p>No links declared for this span.</p>}
+      {links.map((l) => (
+        <p key={l.line}>
+          {l.from.id} → {l.to.id} · {ms(l.low)} to {ms(l.high)} ms
+        </p>
+      ))}
     </>
   );
 }
