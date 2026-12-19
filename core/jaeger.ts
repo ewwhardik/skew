@@ -1,4 +1,4 @@
-import { micros, ms, parse } from "./trace.ts";
+import { micros, ms, parse, MAX_SPANS } from "./trace.ts";
 
 import { readIntegerDocument, record } from "./json.ts";
 function check(ok: unknown, message: string): asserts ok {
@@ -34,8 +34,8 @@ export function fromJaeger(text: string, radiusMs: string) {
   check(record(trace), "Invalid trace object.");
   const spans = trace.spans;
   check(
-    Array.isArray(spans) && spans.length >= 1 && spans.length <= 256,
-    "Expected 1 to 256 spans.",
+    Array.isArray(spans) && spans.length >= 1 && spans.length <= MAX_SPANS,
+    "Expected 1 to 2048 spans.",
   );
   const processes = trace.processes;
   check(record(processes), "Missing Jaeger processes.");

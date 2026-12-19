@@ -34,7 +34,7 @@ export function Editor({
     try {
       if (file.size > JSON_LIMIT)
         throw new Error(
-          "File too large. Use a trace up to 64 KiB or JSON up to 256 KiB.",
+          "File too large. Use a trace up to 512 KiB or JSON up to 2 MiB.",
         );
       const text = new TextDecoder("utf-8", {
         fatal: true,
@@ -58,7 +58,7 @@ export function Editor({
   function submit() {
     try {
       if (json) {
-        if (value.length > JSON_LIMIT) throw new Error("JSON exceeds 256 KiB.");
+        if (value.length > JSON_LIMIT) throw new Error("JSON exceeds 2 MiB.");
         if (JSON.parse(value)?.format === "skew/1") {
           verify(value);
           setValue(JSON.parse(value).source);

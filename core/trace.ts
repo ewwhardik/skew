@@ -1,4 +1,7 @@
-export const MAX_BYTES = 65536;
+export const MAX_BYTES = 512 * 1024;
+export const MAX_SPANS = 2048;
+export const MAX_CLOCKS = 128;
+export const MAX_LINKS = 4096;
 export type Interval = { low: bigint; high: bigint; line: number };
 export type Clock = Interval & { name: string };
 export type Span = {
@@ -9,7 +12,11 @@ export type Span = {
   label: string;
 };
 export type Event = { id: string; clock: number; time: bigint };
-export type Link = Interval & { from: Event; to: Event };
+export type Link = Interval & {
+  from: Event;
+  to: Event;
+  kind: "link" | "shift" | "drift";
+};
 export type Trace = {
   title: string;
   clocks: Clock[];
@@ -52,7 +59,7 @@ export function parse(source: string): Trace {
     source.length > MAX_BYTES ||
     new TextEncoder().encode(source).length > MAX_BYTES
   )
-    throw new TraceError(0, "Trace exceeds 64 KiB.");
+    throw new TraceError(0, "Trace exceeds 512 KiB.");
   const clocks: Clock[] = [],
     spans: Span[] = [],
     links: Link[] = [];
@@ -96,6 +103,17 @@ export function parse(source: string): Trace {
         )
       );
     }
+    // A shift constrains corrections directly. Zeroing the two recorded
+    // readings lets the same interval algebra handle a signed clock step.
+    function origin(id: string): Event {
+      return {
+        id,
+        clock: clockIds.get(id) ?? fail("Declare clock " + id + " first."),
+        time: 0n,
+      };
+    }
+    if (["link", "shift", "drift"].includes(op) && links.length >= MAX_LINKS)
+      fail("Maximum 4096 links, shifts and drift rules combined.");
     switch (op) {
       case "title":
         if (title || !args.length || args.join(" ").length > 64)
@@ -106,7 +124,7 @@ export function parse(source: string): Trace {
         arity(3, "clock name minCorrection maxCorrection");
         const id = name(args[0]);
         if (clockIds.has(id)) fail("Duplicate clock " + id);
-        if (clocks.length >= 48) fail("Maximum 48 clocks.");
+        if (clocks.length >= MAX_CLOCKS) fail("Maximum 128 clocks.");
         // Vertex zero is reserved for the reference clock.
         clockIds.set(id, clocks.length + 1);
         clocks.push({ name: id, ...bounds(1) });
@@ -119,7 +137,7 @@ export function parse(source: string): Trace {
             clockIds.get(args[1]) ??
             fail("Declare clock " + args[1] + " first.");
         if (events.has(id + ".start")) fail("Duplicate span " + id);
-        if (spans.length >= 256) fail("Maximum 256 spans.");
+        if (spans.length >= MAX_SPANS) fail("Maximum 2048 spans.");
         const start = micros(args[2], line),
           end = micros(args[3], line);
         if (start > end) fail("Span ends before it starts.");
@@ -134,10 +152,47 @@ export function parse(source: string): Trace {
       }
       case "link": {
         arity(4, "link from.event to.event minDelay maxDelay");
-        if (links.length >= 512) fail("Maximum 512 links.");
         const range = bounds(2);
         if (range.low < 0n) fail("A causal delay must be nonnegative.");
-        links.push({ from: event(args[0]), to: event(args[1]), ...range });
+        links.push({
+          kind: op,
+          from: event(args[0]),
+          to: event(args[1]),
+          ...range,
+        });
+        break;
+      }
+      case "shift": {
+        arity(4, "shift earlierClock laterClock minChange maxChange");
+        const from = origin(args[0]),
+          to = origin(args[1]);
+        if (from.clock === to.clock)
+          fail("A shift needs two different clock segments.");
+        links.push({ kind: op, from, to, ...bounds(2) });
+        break;
+      }
+      case "drift": {
+        arity(3, "drift earlier.event later.event ppm");
+        const from = event(args[0]),
+          to = event(args[1]),
+          dt = to.time - from.time;
+        if (from.clock === to.clock || dt <= 0n)
+          fail(
+            "Drift requires distinct clock segments and increasing recorded times.",
+          );
+        if (!/^(0|[1-9][0-9]{0,5})$/.test(args[2]))
+          fail("Expected a whole rate from 0 to 999999 ppm.");
+        // The admissible *integer* correction change is at most floor(dt*r).
+        // Rounding up would admit a witness outside the claimed rate.
+        const tolerance = (dt * BigInt(args[2])) / 1000000n;
+        links.push({
+          kind: op,
+          from,
+          to,
+          line,
+          low: dt - tolerance,
+          high: dt + tolerance,
+        });
         break;
       }
       case "compare":
@@ -146,7 +201,9 @@ export function parse(source: string): Trace {
         pair = args.map(event);
         break;
       default:
-        fail("Unknown instruction. Use title, clock, span, link or compare.");
+        fail(
+          "Unknown instruction. Use title, clock, span, link, drift, shift or compare.",
+        );
     }
   }
   if (!pair.length)

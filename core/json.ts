@@ -1,4 +1,4 @@
-export const JSON_LIMIT = 262144;
+export const JSON_LIMIT = 2 * 1024 * 1024;
 
 export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -14,7 +14,7 @@ export function readIntegerDocument(text: string): unknown {
     text.length > JSON_LIMIT ||
     new TextEncoder().encode(text).length > JSON_LIMIT
   )
-    throw new Error("JSON exceeds 256 KiB.");
+    throw new Error("JSON exceeds 2 MiB.");
   let document: unknown;
   try {
     document = JSON.parse(text);

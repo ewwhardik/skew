@@ -57,15 +57,13 @@ export function ScanDialog({
     [t],
   );
   const matches = useMemo(() => {
-    const list = result?.[group] ?? [];
+    const list = result?.[group];
     const query = filter.trim().toLowerCase();
-    return query
-      ? list.filter(
-          ({ a, b }) =>
-            names.get(a.id)!.includes(query) ||
-            names.get(b.id)!.includes(query),
-        )
-      : list;
+    return (
+      (query
+        ? list?.matching((event) => names.get(event.id)!.includes(query))
+        : list) ?? []
+    );
   }, [result, group, filter, names]);
   if (!result)
     return (

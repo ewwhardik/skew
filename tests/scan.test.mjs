@@ -44,7 +44,10 @@ for (const [gap, l, h, group] of [
   test("scan " + [gap, l, h, group].join(" "), () => {
     const result = scan(two(gap, l, h));
     assert.equal(result[group].length, 4);
-    assert.equal(Object.values(result).flat().length, 4);
+    assert.equal(
+      Object.values(result).flatMap((bucket) => bucket.slice()).length,
+      4,
+    );
   });
 }
 test("no ordering claims on conflicts or within one clock", () => {
@@ -53,10 +56,13 @@ test("no ordering claims on conflicts or within one clock", () => {
     null,
   );
   const one = "clock a 0 0\nspan s a 0 10\ncompare s.start s.end";
-  assert.equal(Object.values(scan(parse(one))).flat().length, 0);
+  assert.equal(
+    Object.values(scan(parse(one))).flatMap((bucket) => bucket.slice()).length,
+    0,
+  );
   assert.equal(scan(parse(one + "\nlink s.end s.start 0 10")), null);
 });
-test("maximum dimensions retain every distinct cross-clock pair exactly once", () => {
+test("256 spans retain every distinct cross-clock pair exactly once", () => {
   const t = parse(
     [
       ...Array.from({ length: 48 }, (_, i) => "clock c" + i + " -1 1"),
@@ -71,7 +77,7 @@ test("maximum dimensions retain every distinct cross-clock pair exactly once", (
   const result = scan(t);
   // 16 clocks have 12 endpoints and the other 32 have 10. Remove within-clock pairs.
   const size = (512 * 511 - 16 * 12 * 11 - 32 * 10 * 9) / 2;
-  const pairs = Object.values(result).flat();
+  const pairs = Object.values(result).flatMap((bucket) => bucket.slice());
   assert.equal(pairs.length, size);
   assert.equal(new Set(pairs.map((p) => p.a.id + "/" + p.b.id)).size, size);
   assert.equal(result.confirmed.length, 12 * 12);
@@ -87,7 +93,7 @@ test("all-pairs and single-query searches agree on asymmetric large networks, in
       rows.push(`link s${i - 1}.end s${i}.start 1.001 2.009`);
     const t = parse([...rows, "compare s0.start s1.end"].join("\n"));
     for (const bucket of Object.values(scan(t))) {
-      for (const p of bucket.filter((_, i) => i % 13 === 0)) {
+      for (const p of bucket.slice().filter((_, i) => i % 13 === 0)) {
         const s = solve({ ...t, a: p.a, b: p.b });
         assert.deepEqual([s.min.delta, s.max.delta], [p.low, p.high]);
       }

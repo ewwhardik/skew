@@ -34,9 +34,9 @@ for (const variant of ["saved", "fresh"]) {
       assert.ok(s.max.delta <= 0n);
       const audit = scan(t);
       assert.ok(
-        audit.contradicted.some(
-          ({ a, b }) => a.id === t.a.id && b.id === t.b.id,
-        ),
+        audit.contradicted
+          .slice()
+          .some(({ a, b }) => a.id === t.a.id && b.id === t.b.id),
       );
       verify(certificate(src, s), src);
       // Removing the explanatory comment changes no data or line references.

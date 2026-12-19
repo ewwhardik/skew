@@ -48,7 +48,7 @@ for (const [match, replacement, why] of [
   ["a12041b2948d33c0", "abc", /Mixed/],
   ["Update cart", "bad\\nclock x 0 1", /printable/],
   ['"data"', '"traces"', /exactly one/],
-  ['"spans"', '"rows"', /256 spans/],
+  ['"spans"', '"rows"', /2048 spans/],
 ])
   test("reject Jaeger " + replacement, () =>
     assert.throws(
@@ -61,7 +61,7 @@ test("limit nesting, size, invalid JSON, radius", () => {
     () => fromJaeger("[".repeat(65) + "]".repeat(65), "1"),
     /nesting/,
   );
-  assert.throws(() => fromJaeger(" ".repeat(262145), "1"), /256 KiB/);
+  assert.throws(() => fromJaeger(" ".repeat(2097153), "1"), /2 MiB/);
   assert.throws(() => fromJaeger("{", "1"), /Invalid JSON/);
   assert.throws(() => fromJaeger(sample, "-1"), /nonnegative/);
 });

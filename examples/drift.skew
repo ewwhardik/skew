@@ -1,0 +1,18 @@
+title Drifting sensor
+# The logger is synchronized at boot. At 50 ppm, a minute can add 3 ms of error.
+clock reference 0 0
+clock sensor-boot 0 0
+clock sensor-late -50 50
+clock sensor-reset -150 150
+clock sample -150 150
+span start sensor-boot 0 0 Sync pulse
+span pulse sensor-late 60000 60000 Reading
+span timeout reference 59990 60004 Timeout
+span after sensor-reset 60100 60100 Clock reset
+span read sample 60100 60100 Sample
+drift start.end pulse.start 50
+# A forward wall-clock jump of 100 ms subtracts 100 from its correction.
+shift sensor-late sensor-reset -100 -100
+# Allow a further 2 ms of independent timestamp uncertainty on the sample.
+shift sensor-reset sample -2 2
+compare timeout.end read.end

@@ -128,6 +128,10 @@ export function verdict(s: Solution) {
 export function alternatives(t: Trace, cycle: number[]) {
   const edges = edgesOf(t);
   return cycle.flatMap((ref) => {
+    // A rate couples two bounds. Diagnostics only suggest independently
+    // editable clock, delay and shift bounds, keeping measured rates fixed.
+    if (t.links.some((l) => l.line === Math.abs(ref) && l.kind === "drift"))
+      return [];
     const e = edges.find((edge) => edge.ref === ref)!;
     const rest = shortest(
       t.clocks.length + 1,
@@ -143,7 +147,7 @@ export function alternatives(t: Trace, cycle: number[]) {
     const rule = link ?? t.clocks.find((c) => c.line === line)!;
     const value = ref < 0 ? rule.low - slack : rule.high + slack;
     if (
-      (link && value < 0n) ||
+      (link?.kind === "link" && value < 0n) ||
       value < -999999999999999n ||
       value > 999999999999999n
     )

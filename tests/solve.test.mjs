@@ -107,7 +107,7 @@ test("differential oracle: 2000 networks, 250000 assignments, every feasible gap
     if (!ok.length) continue;
     const seen = new Set();
     for (const [category, pairs] of Object.entries(audit)) {
-      for (const { a, b, low, high } of pairs) {
+      for (const { a, b, low, high } of pairs.slice()) {
         seen.add([a.id, b.id].sort().join(" "));
         assert.notEqual(a.clock, b.clock);
         const actual = ok.map((x) =>

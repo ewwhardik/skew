@@ -1,0 +1,13 @@
+title GitHub outage - October 2018
+# Reconstructed from GitHub's October 21 post-incident analysis, not raw telemetry.
+# Zero is 22:52 UTC. Assume published minute labels are truncated.
+# Each reporting window is independent. Treat 43 s as exact for this exercise.
+clock network 0 59999.999
+clock alerts 0 59999.999
+clock response 0 59999.999
+clock status 0 59999.999
+span partition network 0 43000 Connectivity loss
+span alarm alerts 120000 120000 Monitoring alerts
+span yellow response 1020000 1020000 Yellow status
+span red status 1260000 1260000 Red status
+compare partition.end alarm.start

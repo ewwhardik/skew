@@ -106,7 +106,7 @@ test("CLI help, Jaeger conversion and argument handling", () => {
 test("CLI reports invalid inputs on stderr with no result", () => {
   for (const source of [
     "",
-    "a".repeat(65537),
+    "a".repeat(524289),
     Buffer.from([0xff]),
     "clock x 1 0",
   ]) {
@@ -116,7 +116,7 @@ test("CLI reports invalid inputs on stderr with no result", () => {
     assert.match(r.stderr, /^skew: /);
   }
 });
-test("maximum-size network, reversed dependency order and late contradiction", () => {
+test("reversed chain, reversed dependency order and late contradiction", () => {
   const src = [
     ...Array.from(
       { length: 48 },

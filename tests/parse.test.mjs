@@ -70,8 +70,8 @@ for (const [input, why] of [
   [base + "\n#\u202e", /ASCII/],
   [base + "\ntitle " + "x".repeat(65), /title/],
   ["#".repeat(513), /512 characters/],
-  [" ".repeat(65537), /64 KiB/],
-  ["☃".repeat(22000), /64 KiB/],
+  [" ".repeat(524289), /512 KiB/],
+  ["☃".repeat(175000), /512 KiB/],
   ["clock 1api 0 1", /letter/],
   ["clock a 0", /Expected/],
   ["span x", /Expected/],
@@ -79,18 +79,18 @@ for (const [input, why] of [
   [
     base +
       "\n" +
-      Array.from({ length: 48 }, (_, i) => "clock c" + i + " 0 0").join("\n"),
-    /48 clocks/,
+      Array.from({ length: 128 }, (_, i) => "clock c" + i + " 0 0").join("\n"),
+    /128 clocks/,
   ],
   [
     base +
       "\n" +
-      Array.from({ length: 256 }, (_, i) => "span x" + i + " api 0 1").join(
+      Array.from({ length: 2048 }, (_, i) => "span x" + i + " api 0 1").join(
         "\n",
       ),
-    /256 spans/,
+    /2048 spans/,
   ],
-  [base + "\nlink get.start get.end 0 3".repeat(513), /512 links/],
+  [base + "\nlink get.start get.end 0 3".repeat(4097), /4096 links/],
 ])
   test("reject " + why + " (" + input.length + " chars)", () =>
     assert.throws(() => parse(input), why),
