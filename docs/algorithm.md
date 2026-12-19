@@ -53,6 +53,12 @@ This costs O(C³ + L + N²) time and O(C² + N) auxiliary space for N endpoints.
 
 The matrix uses bigint. Each timestamp and each feasible clock correction has magnitude below 10¹⁵ ticks. Differences are below 2 × 10¹⁵ and adjusted gaps below 4 × 10¹⁵, safely inside the exact integer range of binary64. The scan uses this fact for classification. Returned bounds always use bigint.
 
+## Comparing a set of candidate events
+
+The [event picker](../core/investigate.ts) computes one closure, holds one endpoint fixed and substitutes each candidate for the other. For recorded gap g and ordered clocks a,b it returns [g − D(b,a), g + D(a,b)]. This takes O(C³ + L + N) time. The preview always reports B minus A even when choosing A. Selecting an event sends the pair through the independent proof-producing solver.
+
+A rule experiment works in the opposite direction. It keeps the pair fixed and removes a chosen set of constraints. Every feasible assignment from the original remains feasible, so neither extreme can move inward. We preserve the excluded lines as comments in the hypothetical trace, solve again, and verify the resulting certificate against that exact text. Conflicts may disappear or persist. Relaxation alone cannot introduce a new contradiction. A rule appearing in one proof may be redundant if another equally tight path exists.
+
 ## Which measurement would settle the order?
 
 Suppose the order is ambiguous. A new measurement could pin the correction of clock k to an integer m within its feasible window. This adds edges 0 → k with weight m and k → 0 with weight −m. A shortest simple path can use at most one new edge. To guarantee that A precedes B, the lower gap g − D(b,a) must be at least one tick. The two new routes from b to a have lengths

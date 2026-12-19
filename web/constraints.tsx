@@ -1,3 +1,4 @@
+import { candidates } from "../core/investigate.ts";
 import { useMemo, useState } from "preact/hooks";
 import {
   Pencil,
@@ -298,52 +299,104 @@ export function Constraints({
     </section>
   );
 }
+
 export function EventPicker({
   t,
+  which,
   choose,
 }: {
   t: Trace;
+  which: "a" | "b";
   choose: (id: string) => void;
 }) {
   const [q, setQuery] = useState(""),
-    [page, setPage] = useState(0);
+    [page, setPage] = useState(0),
+    [uncertain, setUncertain] = useState(false);
+  const data = useMemo(() => candidates(t, which), [t, which]);
   const options = useMemo(
     () =>
-      Array.from(t.events.values()).filter((e) =>
-        (e.id + " " + t.clocks[e.clock - 1].name)
-          .toLowerCase()
-          .includes(q.trim().toLowerCase()),
+      data.filter(
+        (r) =>
+          (!uncertain || (r.low <= 0n && r.high >= 0n && r.low !== r.high)) &&
+          [r.label, r.clock, r.event.id]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.trim().toLowerCase()),
       ),
-    [t, q],
+    [data, q, uncertain],
   );
   const start = page * pageSize;
+  const fixed = which === "a" ? "b" : "a";
   return (
-    <>
-      <label class="filter">
+    <div class="eventsearch">
+      <div class="lookup">
         <Search />
         <input
           aria-label="Find event"
           type="search"
-          placeholder="Clock or endpoint"
-          autoFocus
+          placeholder="Search spans, clocks or endpoints…"
           value={q}
           onInput={(e) => {
             setPage(0);
             setQuery(e.currentTarget.value);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.isComposing && options[start])
+              choose(options[start].event.id);
+          }}
         />
-      </label>
-      <div class="findings">
-        {options.slice(start, start + pageSize).map((e) => (
-          <button key={e.id} onClick={() => choose(e.id)}>
-            <span>
-              {e.id}
-              <small>{t.clocks[e.clock - 1].name}</small>
-            </span>
-            <span class="mono">{ms(e.time)} ms</span>
-            <ArrowUpRight />
-          </button>
-        ))}
+      </div>
+      <div class="eventfilters">
+        <span>
+          Keeping{" "}
+          <b class={fixed === "a" ? "p0" : "p1"}>{fixed.toUpperCase()}</b>{" "}
+          {t[fixed].id}
+        </span>
+        <button
+          aria-pressed={uncertain}
+          onClick={() => {
+            setUncertain(!uncertain);
+            setPage(0);
+          }}
+        >
+          Uncertain only
+        </button>
+      </div>
+      <div class="eventhead">
+        <span>Event · recorded time</span>
+        <span>Possible gap (B − A)</span>
+      </div>
+      <div class="choices">
+        {options
+          .slice(start, start + pageSize)
+          .map(({ event, clock, label, order, low, high }) => (
+            <button
+              class={color(event.clock - 1)}
+              key={event.id}
+              aria-current={t[which].id === event.id ? "true" : undefined}
+              onClick={() => choose(event.id)}
+            >
+              <span>
+                <i class="dot" />
+                {event.id}
+                <small>
+                  {clock} · {label} · {ms(event.time)} ms
+                </small>
+              </span>
+              <span class="outcome">
+                <b
+                  class={
+                    order === "Either order" || order.includes("or tie")
+                      ? "uncertain"
+                      : ""
+                  }
+                >
+                  {order}
+                </b>
+                <small class="mono">{interval(low, high)}</small>
+              </span>
+            </button>
+          ))}
       </div>
       {!options.length ? (
         <p>No matching events.</p>
@@ -358,7 +411,7 @@ export function EventPicker({
             <ChevronLeft />
           </button>
           {start + 1}–{Math.min(options.length, start + pageSize)} of{" "}
-          {options.length} · Recorded times
+          {options.length}
           <button
             class="btn"
             aria-label="Next events"
@@ -369,6 +422,6 @@ export function EventPicker({
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }

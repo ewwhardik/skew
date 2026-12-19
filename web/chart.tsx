@@ -119,6 +119,8 @@ export function Timeline({
   const x = (e: Event) => pct(e.time + offsets[e.clock]);
   const y = (e: Event) => (tracks.get(e.id.split(".")[0])! + 0.5) * rowHeight;
   const height = rows.length * rowHeight;
+  const gap = t.b.time + offsets[t.b.clock] - t.a.time - offsets[t.a.clock];
+  const first = gap === 0n ? "Tied" : gap > 0n ? "A leads" : "B leads";
   const conflict = s.kind === "conflict";
   function changeZoom(z: number) {
     const el = frame.current!;
@@ -218,6 +220,12 @@ export function Timeline({
                 </div>
               );
             })}
+            <div class="gapname">
+              <span class={gap === 0n ? "" : gap > 0n ? "p0" : "p1"}>
+                {first}
+              </span>
+              <span class="mono">{signed(gap)} ms</span>
+            </div>
           </div>
           <div class="plot">
             <div class="axis">
@@ -348,6 +356,24 @@ export function Timeline({
                   <b>{i ? "B" : "A"}</b>
                 </span>
               ))}
+            </div>
+            <div class="ruler" aria-hidden="true">
+              <div class="inner">
+                <i
+                  class="measure"
+                  style={{
+                    left: Math.min(x(t.a), x(t.b)) + "%",
+                    width: Math.abs(x(t.b) - x(t.a)) + "%",
+                  }}
+                />
+                {[t.a, t.b].map((e, i) => (
+                  <i
+                    class={"marker p" + i}
+                    key={i}
+                    style={{ left: x(e) + "%" }}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>

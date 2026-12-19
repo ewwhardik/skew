@@ -1,10 +1,15 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { parse } from "../core/trace.ts";
 import { solve } from "../core/solve.ts";
 import { certificate, verify } from "../core/proof.ts";
 
+async function openTrace(page: Page, name: string) {
+  await page.locator("h1 button").click();
+  await page.getByRole("option").filter({ hasText: name }).click();
+  await expect(page.locator("h1")).toHaveText(name);
+}
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
     throw error;
@@ -31,9 +36,7 @@ test("replay both orders, tie, raw times and keyboard increments", async ({
   await expect(gap).toHaveText("+0.001 ms");
   await page.getByLabel("Swap events").click();
   await expect(gap).toHaveText("+20 ms");
-  await expect(page.getByLabel("Event A", { exact: true })).toHaveValue(
-    "charge.end",
-  );
+  await expect(page.locator(".event.p0")).toContainText("charge.end");
 });
 test("chart zoom, connector toggle and span selection", async ({ page }) => {
   const chart = page.locator(".chart"),
@@ -46,15 +49,12 @@ test("chart zoom, connector toggle and span selection", async ({ page }) => {
   await page.getByLabel("Inspect POST /checkout").click();
   await page.getByText("Set B", { exact: true }).first().click();
   await expect(page.getByText("B always first")).toBeVisible();
-  await expect(page.getByLabel("Event B", { exact: true })).toHaveValue(
-    "request.start",
-  );
+  await expect(page.locator(".event.p1")).toContainText("request.start");
   await page.getByText("View proof").click();
   await expect(page.getByRole("dialog")).toContainText("Same clock");
 });
 test("load conflict and recover via example chooser", async ({ page }) => {
-  const menu = page.getByLabel("Load example");
-  await menu.selectOption({ label: "Impossible handoff" });
+  await openTrace(page, "Impossible handoff");
   await expect(page.getByText("Conflicting evidence")).toBeVisible();
   await page.getByText("Inspect contradiction").click();
   await expect(page.getByRole("dialog")).toContainText(
@@ -62,11 +62,9 @@ test("load conflict and recover via example chooser", async ({ page }) => {
   );
   await expect(page.getByRole("dialog")).toContainText("lower bound to 0 ms");
   await page.keyboard.press("Escape");
-  await menu.selectOption({ label: "Photo finish" });
+  await openTrace(page, "Photo finish");
   await expect(page.getByText("Always simultaneous")).toBeVisible();
-  await expect(page.getByLabel("Event A", { exact: true })).toHaveValue(
-    "red.end",
-  );
+  await expect(page.locator(".event.p0")).toContainText("red.end");
 });
 test("download a real proof, verify independently and reopen it", async ({
   page,
@@ -76,7 +74,7 @@ test("download a real proof, verify independently and reopen it", async ({
   const path = await (await download).path();
   const text = readFileSync(path, "utf8");
   expect(verify(text).b.id).toBe("charge.end");
-  await page.getByLabel("Load example").selectOption("1");
+  await openTrace(page, "Duplicate retry");
   await page.locator("header .btn").first().click();
   await page.locator("input[type=file]").setInputFiles(path);
   await expect(page.getByRole("alert")).toContainText("Proof verified");
@@ -133,9 +131,7 @@ test("small screens fit both pins, editor and full trace offline", async ({
 test("scan drills into the recorded order that cannot have happened and verifies its proof", async ({
   page,
 }) => {
-  await page
-    .getByLabel("Load example")
-    .selectOption({ label: "Duplicate retry" });
+  await openTrace(page, "Duplicate retry");
   await page.getByText("Scan pairs").click();
   const box = page.getByRole("dialog");
   await expect(box).toContainText("24 cross-clock pairs");
@@ -209,9 +205,7 @@ test("microsecond replay and labels survive maximum timestamps on a 320px screen
 test("conflicts disable pair choices and single clocks explain why a scan is empty", async ({
   page,
 }) => {
-  await page
-    .getByLabel("Load example")
-    .selectOption({ label: "Impossible handoff" });
+  await openTrace(page, "Impossible handoff");
   await page.getByLabel("Inspect Process task").click();
   await expect(
     page.getByRole("dialog", { name: "Process task" }),
@@ -231,9 +225,7 @@ test("conflicts disable pair choices and single clocks explain why a scan is emp
 test("measured worker capture shows the arithmetic behind both bounds", async ({
   page,
 }) => {
-  await page
-    .getByLabel("Load example")
-    .selectOption({ label: "Worker round trips" });
+  await openTrace(page, "Worker round trips");
   await page.getByText("Recorded", { exact: true }).click();
   await expect(page.locator(".playhead strong")).toHaveText("+9.781 ms");
   await page.getByText("View proof").click();
@@ -314,9 +306,7 @@ test("motion preferences, drift evidence and reconstructed incident", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 800 });
-  await page
-    .getByLabel("Load example")
-    .selectOption({ label: "Drifting sensor" });
+  await openTrace(page, "Drifting sensor");
   await expect(page.locator(".playhead strong")).toHaveText("+1 ms");
   await expect(page.locator(".connectors g")).toHaveCount(1);
   await page.getByRole("button", { name: /Timing rules/ }).click();
@@ -324,9 +314,7 @@ test("motion preferences, drift evidence and reconstructed incident", async ({
   await expect(page.locator(".data")).toContainText("-100 ms");
   await page.getByLabel("Filter evidence").fill("drift");
   await expect(page.locator(".data tbody tr")).toHaveCount(1);
-  await page
-    .getByLabel("Load example")
-    .selectOption({ label: "GitHub outage - October 2018" });
+  await openTrace(page, "GitHub outage - October 2018");
   await expect(page.locator(".playhead strong")).toHaveText("+136999.999 ms");
   await expect(page.getByText(/Reconstruction of/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -365,7 +353,7 @@ test("maximum spans are searchable, selectable and scannable", async ({
   await page.getByLabel("Open s2047").click();
   await page.getByText("Set A", { exact: true }).first().click();
   await expect(page.locator(".event.p0")).toContainText("s2047.start");
-  await page.getByLabel("Event B", { exact: true }).click();
+  await page.locator(".event.p1").click();
   await page.getByLabel("Find event").fill("s101.end");
   await page.getByRole("button", { name: /s101.end/ }).click();
   await expect(page.locator(".event.p1")).toContainText("s101.end");
@@ -412,4 +400,102 @@ test("timeline names include visible durations and table actions have headings",
   await expect(
     page.getByRole("columnheader", { name: "Open", exact: true }),
   ).toBeVisible();
+});
+test("keyboard library navigation previews without mutation and remembers edits", async ({
+  page,
+}) => {
+  await page.keyboard.press("/");
+  const search = page.getByRole("combobox");
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(page.locator(".preview")).toContainText("database");
+  await expect(page.locator("h1")).toHaveText("Checkout timeout");
+  await search.fill("simultaneous");
+  await search.press("Enter");
+  await expect(page.locator("h1")).toHaveText("Photo finish");
+  await page.getByRole("button", { name: /Trace library/ }).click();
+  await page.getByRole("button", { name: "Recent" }).click();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option").click();
+  await expect(page.locator("h1")).toHaveText("Checkout timeout");
+  await expect(page.locator("select")).toHaveCount(0);
+});
+test("preview an event interval and filter only ambiguous choices", async ({
+  page,
+}) => {
+  await page.locator(".event.p1").click();
+  await page.getByText("Uncertain only").click();
+  await expect(page.locator(".choices button")).toHaveCount(1);
+  await expect(page.locator(".choices")).toContainText("-20 … +40 ms");
+  await page.getByText("Uncertain only").click();
+  await page.getByLabel("Find event").fill("stock.end");
+  await page.getByLabel("Find event").press("Enter");
+  await expect(page.locator(".event.p1")).toContainText("stock.end");
+  await expect(page.locator(".playhead strong")).toHaveText("-78 ms");
+});
+test("rule experiments verify a new scenario while preserving the original", async ({
+  page,
+}) => {
+  await openTrace(page, "Impossible handoff");
+  await page.getByText("Test rules").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox").first().uncheck();
+  await expect(dialog).toContainText("admits a valid timeline");
+  const pending = page.waitForEvent("download");
+  await dialog.getByText("Save proof").click();
+  const proof = readFileSync(await (await pending).path(), "utf8");
+  expect(verify(proof).links).toHaveLength(1);
+  expect(proof).toContain("# HYPOTHETICAL omitted");
+  await dialog.getByText("Open scenario").click();
+  await expect(page.locator(".note")).toContainText("Hypothetical scenario");
+  await page.getByLabel("Undo").click();
+  await expect(page.getByText("Conflicting evidence")).toBeVisible();
+});
+test("drag a local trace, validate before applying and use the keyboard shortcut", async ({
+  page,
+}) => {
+  await page.locator("header .btn").first().click();
+  const data = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(
+      new File(
+        ["clock a 0 0\nspan x a 1 0\ncompare x.start x.end"],
+        "bad.skew",
+        { type: "text/plain" },
+      ),
+    );
+    return d;
+  });
+  await page
+    .locator(".sourcebox")
+    .dispatchEvent("drop", { dataTransfer: data });
+  await expect(page.getByRole("status")).toContainText("Line 2");
+  await expect(page.locator("h1")).toHaveText("Checkout timeout");
+  await page
+    .getByLabel("Trace source")
+    .fill("title My trace\nclock a 0 0\nspan x a 0 1\ncompare x.start x.end");
+  await expect(page.getByRole("status")).toContainText("A always first");
+  await page.getByLabel("Trace source").press("Control+Enter");
+  await expect(page.locator("h1")).toHaveText("My trace");
+});
+test("mobile trace library and rule changes stay within the viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.locator("h1 button").click();
+  await page.getByRole("combobox").fill("unknown name");
+  await expect(page.getByRole("status")).toContainText("No matching");
+  await page.getByLabel("Clear search").click();
+  await page.getByRole("button", { name: "Field data" }).click();
+  await expect(page.getByRole("option")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await page.getByText("Test rules").click();
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("checkbox").nth(2).uncheck();
+  await expect(modal).toContainText("widens by");
+  expect(
+    await modal.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await modal.getByText("Reset").click();
+  await expect(modal.getByText("Open scenario")).toBeDisabled();
 });

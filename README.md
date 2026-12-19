@@ -33,6 +33,16 @@ This installs locked dependencies, uses local Chrome if available or downloads P
 
 Download the [standalone app](https://ewwhardik.github.io/skew/index.html) using **Download offline app** in the demo footer. The download is a clean copy without your data. To run the UI locally, use `npm ci` followed by `npm start` and visit [localhost](http://127.0.0.1:4173). Or run `npm run build` and open `dist/index.html` directly. That one file contains the application, icons, fonts, examples and dependency notices. Trace analysis happens locally. No account, backend or API key is required.
 
+## Explore the evidence
+
+Open **Trace library** from the title or press `/`. Type a search, move with ↑ and ↓, then press Enter. On desktop the preview shows recorded spans alongside the computed order and tight gap. Recent lists earlier versions in this tab's undo and redo history. Everything in that history disappears on refresh.
+
+[![Trace library with a scenario preview and the proven range for the selected pair](docs/library.png)](https://ewwhardik.github.io/skew/)
+
+- **Compare events** shows the possible B − A interval for every candidate before you choose one. Filter uncertain comparisons or search by service, label or endpoint. The ruler beneath the chart follows the two events in the displayed replay.
+- **Test rules** opens an isolated copy of the analysis. Uncheck one or more constraints. The result and proof are recalculated from the remaining evidence. Save a separate hypothetical proof or open that scenario, then Undo to return. The omitted rules stay visible as comments. A wider interval measures how much the assumptions mattered to this comparison. An unchanged result may mean other rules enforce the same bound.
+- **Import trace** supports dropping a file into the dialog. The editor checks your draft as you type. Press Ctrl or Command with Enter to review JSON or apply a trace. Only applying a valid trace changes the workspace.
+
 ## Try to break it
 
 Start with **Scan pairs**. Of 40 cross-clock endpoint pairs in Checkout timeout, exactly one can reverse. Select that pair to inspect it. In Duplicate retry, three recorded orderings are impossible. Each finding opens the same comparison and proof tools as a manual selection.
@@ -40,7 +50,7 @@ Start with **Scan pairs**. Of 40 cross-clock endpoint pairs in Checkout timeout,
 1. In the [demo](https://ewwhardik.github.io/skew/), switch to **Recorded**. The observed gap is +8 ms. Select **−20 ms**, **Tie**, then **+40 ms**. The offsets change while durations stay fixed. Stripes show the extent a span can occupy across all feasible settings.
 2. Click a span to inspect its endpoints, or change either event in Compare events. Compare the start and end of one span. Its clock error cancels completely.
 3. Select **View proof** to see exactly which input lines bound the answer. **Export proof** downloads a self-contained JSON file including the trace and comments. Review sensitive data before sharing.
-4. Open the title menu and select **Impossible handoff**. A 39 ms task and two mandatory 1 ms hops cannot fit inside a 40 ms call. Inspect the contradiction to see the smallest changes that would restore consistency. Skew never applies those changes automatically.
+4. Open Trace library and select **Impossible handoff**. A 39 ms task and two mandatory 1 ms hops cannot fit inside a 40 ms call. Inspect the contradiction to see the smallest changes that would restore consistency. Skew never applies those changes automatically.
 5. In **Edit trace**, try a duplicate ID, a reversed interval or `1.0001`. A failed edit keeps the previous working trace.
 6. In **Clock bounds**, change the payments minimum to `-7.999`. The order becomes certain. Undo restores both histories. The last 20 changes stay in memory until you refresh. Use the Timing rules and Spans tabs to search the evidence.
 
@@ -152,6 +162,7 @@ Processes receive separate clocks even if their service names match. Skew prefix
 | [Scan](tests/scan.test.mjs) | A missed or repeated pair at maximum dimensions, reversed bounds, a wrong tie category or failure to detect a one-microsecond disagreement |
 | [Time and scale](tests/time.test.mjs) | Incorrect drift rounding, failing to compose rate and step constraints, incorrect pagination or counts over 8,323,072 cross-clock pairs |
 | [Workflow timings](tests/actions.test.mjs) | Mixed runs, incomplete pages, calendar errors or a disagreement with the checked-in workflow |
+| [Investigation](tests/investigate.test.mjs) | A disagreement between event previews and direct solutions in either direction, or a narrower interval after removing any subset of checkout rules |
 | [Interchange](tests/interchange.test.mjs) | A bypassed source check, loss of precision, rejection of harmless formatting or confusion between Jaeger metadata and timestamps |
 | [Worker capture](tests/capture.test.mjs) | Exclusion of the known correction on either the saved example or a newly recorded exchange |
 | [Single-bound diagnostics](tests/alternatives.test.mjs) | A missed or nonminimal single-bound change in 300 additional small networks |

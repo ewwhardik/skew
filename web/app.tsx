@@ -15,6 +15,7 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   ArrowRight,
+  LibraryBig,
   Layers,
   Link2,
   ChartGantt,
@@ -25,6 +26,7 @@ import {
   Undo2,
   Redo2,
   ShieldCheck,
+  FlaskConical,
   Radar,
 } from "lucide-preact";
 import { parse, withPair, ms } from "../core/trace.ts";
@@ -32,22 +34,17 @@ import type { Span, Clock } from "../core/trace.ts";
 import { solve, replay } from "../core/solve.ts";
 
 import { certificate, verify } from "../core/proof.ts";
+import { Rules } from "./rules.tsx";
 import { Plan } from "./plan.tsx";
 import { Editor, Guide, save } from "./editor.tsx";
 import { Constraints, EditClock, EventPicker } from "./constraints.tsx";
 import { Proof, Result, Playback } from "./evidence.tsx";
 import { ScanDialog } from "./scan.tsx";
 import { Timeline, SpanInfo } from "./chart.tsx";
-import checkout from "../examples/checkout.skew";
-import retry from "../examples/retry.skew";
-import tie from "../examples/tie.skew";
-import conflict from "../examples/conflict.skew";
-import worker from "../examples/worker.skew";
-import drift from "../examples/drift.skew";
-import ci from "../examples/ci.skew";
-import incident from "../examples/incident.skew";
+import { Library, initial, scenario } from "./library.tsx";
 import "./style.css";
 import "./glass.css";
+import "./explore.css";
 
 // The ribbons are decorative. Keep them outside the plot's time scale.
 const backdrop = (
@@ -73,9 +70,9 @@ const backdrop = (
   </div>
 );
 
-const scenarios = [checkout, retry, tie, conflict, worker, drift, incident, ci];
-const titles = scenarios.map((source) => parse(source).title);
 type Modal =
+  | "library"
+  | "rules"
   | "a"
   | "b"
   | "guide"
@@ -91,7 +88,7 @@ type Modal =
 function App() {
   const [history, setHistory] = useState({
     past: [] as string[],
-    source: checkout,
+    source: initial,
     future: [] as string[],
   });
   const { past, source, future } = history;
@@ -124,40 +121,41 @@ function App() {
     return { t, s, proof };
   }, [source]);
   useLayoutEffect(() => {
-    if (modal) dialog.current?.showModal();
-    else dialog.current?.close();
+    if (modal) {
+      dialog.current?.showModal();
+      if (dialog.current) dialog.current.scrollTop = 0;
+      dialog.current
+        ?.querySelector<HTMLInputElement>(".lookup input,.eventsearch input")
+        ?.focus();
+    } else dialog.current?.close();
   }, [modal]);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(""), 4200);
     return () => clearTimeout(id);
   }, [notice]);
-  const menus = useMemo(
-    () =>
-      (["a", "b"] as const).map((key) =>
-        t.spans.length > 80 ? (
-          <button
-            class="picker"
-            aria-label={"Event " + key.toUpperCase()}
-            value={t[key].id}
-            onClick={() => setModal(key)}
-          />
-        ) : (
-          <select
-            aria-label={"Event " + key.toUpperCase()}
-            value={t[key].id}
-            onChange={(e) => choose(key, e.currentTarget.value)}
-          >
-            {Array.from(t.events.values()).map((e) => (
-              <option key={e.id} value={e.id}>
-                {t.clocks[e.clock - 1].name} · {e.id}
-              </option>
-            ))}
-          </select>
-        ),
-      ),
-    [t, history],
-  );
+  useEffect(() => {
+    function openLibrary(e: KeyboardEvent) {
+      if (
+        e.isComposing ||
+        e.defaultPrevented ||
+        modal ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (
+        e.key === "/" ||
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")
+      ) {
+        e.preventDefault();
+        setModal("library");
+      }
+    }
+    window.addEventListener("keydown", openLibrary);
+    return () => window.removeEventListener("keydown", openLibrary);
+  }, [modal]);
+  const example = scenario(source);
   const raw = s.kind === "conflict" || recorded;
   const delta = s.kind === "range" ? (target ?? s.max.delta) : 0n;
   const offsets = raw
@@ -205,11 +203,26 @@ function App() {
   function choose(which: "a" | "b", id: string) {
     compare(which === "a" ? id : t.a.id, which === "b" ? id : t.b.id);
   }
-  const exportProof = () => save("skew-proof.json", proof);
+  const excluded = useMemo(
+    () =>
+      source
+        .split("\n")
+        .filter((line) => line.startsWith("# HYPOTHETICAL omitted ")).length,
+    [source],
+  );
+  const exportProof = () =>
+    save(
+      source.includes("# HYPOTHETICAL")
+        ? "skew-hypothetical-proof.json"
+        : "skew-proof.json",
+      proof,
+    );
   const title =
     typeof modal === "object"
       ? modal && ("name" in modal ? "Edit " + modal.name : modal.label)
       : {
+          rules: "Test timing rules",
+          library: "Trace library",
           guide: "How Skew works",
           a: "Choose event A",
           b: "Choose event B",
@@ -264,39 +277,29 @@ function App() {
       <div class="wrap workspace">
         <div class="intro">
           <div class="identity">
-            <div class="heading">
-              <h1>{t.title}</h1>
-              <ChevronDown />
-              <select
-                aria-label="Load example"
-                value=""
-                onChange={(e) => {
-                  load(scenarios[Number(e.currentTarget.value)]);
-                  e.currentTarget.value = "";
-                }}
+            <h1 class="heading">
+              <button
+                class="opener"
+                aria-haspopup="dialog"
+                aria-expanded={modal === "library"}
+                aria-keyshortcuts="Control+k Meta+k /"
+                title="Open trace library ( / )"
+                onClick={() => setModal("library")}
               >
-                <option value="" disabled>
-                  Load an example
-                </option>
-                {titles.map((name, i) => (
-                  <option key={i} value={i}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {scenarios.includes(source) && (
-              <span class="sample">
-                {source === ci
-                  ? "Measured"
-                  : source === worker
-                    ? "Injected skew"
-                    : source === incident
-                      ? "Reconstruction"
-                      : "Example"}
-              </span>
-            )}
+                <span>{t.title}</span>
+                <ChevronDown />
+              </button>
+            </h1>
+            <button
+              class="librarykey"
+              aria-haspopup="dialog"
+              onClick={() => setModal("library")}
+            >
+              <LibraryBig />
+              Trace library <kbd>/</kbd>
+            </button>
             <div class="meta">
+              {example && <span class="origin">{example.category}</span>}
               <span>
                 <Layers />
                 {t.clocks.length} clock{t.clocks.length === 1 ? "" : "s"}
@@ -330,6 +333,12 @@ function App() {
                 <Redo2 />
               </button>
             </div>
+            {!!t.links.length && (
+              <button class="btn tryrules" onClick={() => setModal("rules")}>
+                <FlaskConical />
+                Test rules
+              </button>
+            )}
             {s.kind === "range" && (
               <button class="btn scanbtn" onClick={() => setModal("scan")}>
                 <Radar />
@@ -371,6 +380,13 @@ function App() {
             lost connectivity. Times start at 22:52 UTC.
           </p>
         )}
+        {excluded > 0 && (
+          <p class="note uncertain">
+            Hypothetical scenario · {excluded} timing{" "}
+            {excluded === 1 ? "rule" : "rules"} excluded. See Edit trace for the
+            original rules.
+          </p>
+        )}
         {source.includes("# HYPOTHETICAL calibration") && (
           <p class="note uncertain">
             Hypothetical calibration · This preview assumes a measurement. Check
@@ -406,7 +422,7 @@ function App() {
           ) : (
             <section class="card comparison">
               <Result
-                checkout={source === checkout}
+                checkout={source === initial}
                 s={s}
                 plan={() => setModal("plan")}
                 showProof={() => setModal("proof")}
@@ -415,7 +431,12 @@ function App() {
                 <h3>Compare events</h3>
                 <div class="pairs">
                   {(["a", "b"] as const).map((key, i) => (
-                    <label class={"event p" + i} key={key}>
+                    <button
+                      class={"event p" + i}
+                      key={key}
+                      aria-haspopup="dialog"
+                      onClick={() => setModal(key)}
+                    >
                       <b>{key.toUpperCase()}</b>
                       <span class="eventname">
                         <strong>{t.clocks[t[key].clock - 1].name}</strong>
@@ -424,9 +445,8 @@ function App() {
                       <span class="mono">
                         {ms(t[key].time + offsets[t[key].clock])} ms
                       </span>
-                      {menus[i]}
                       <ChevronDown />
-                    </label>
+                    </button>
                   ))}
                   <button
                     aria-label="Swap events"
@@ -483,6 +503,7 @@ function App() {
         </footer>
       </div>
       <dialog
+        data-view={typeof modal === "string" ? modal : "detail"}
         aria-label={title ?? undefined}
         ref={dialog}
         onCancel={() => setModal(null)}
@@ -498,7 +519,16 @@ function App() {
                 <X />
               </button>
             </div>
-            {modal === "guide" ? (
+            {modal === "rules" ? (
+              <Rules source={source} t={t} s={s} load={load} />
+            ) : modal === "library" ? (
+              <Library
+                source={source}
+                recent={[...past].reverse().concat(future)}
+                load={load}
+                upload={() => setModal("import")}
+              />
+            ) : modal === "guide" ? (
               <Guide />
             ) : modal === "edit" || modal === "import" ? (
               <Editor
@@ -507,7 +537,11 @@ function App() {
                 importing={modal === "import"}
               />
             ) : modal === "a" || modal === "b" ? (
-              <EventPicker t={t} choose={(id) => choose(modal, id)} />
+              <EventPicker
+                which={modal}
+                t={t}
+                choose={(id) => choose(modal, id)}
+              />
             ) : modal === "scan" ? (
               s.kind === "range" && (
                 <ScanDialog

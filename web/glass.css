@@ -69,7 +69,7 @@ dialog::backdrop {
 .event,
 .modes,
 .zoom,
-.sample,
+.librarykey,
 .tabs .filter {
   background:
     linear-gradient(160deg, var(--shine), transparent),
