@@ -1,0 +1,29 @@
+{
+  "name": "skew-trace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "tsc --noEmit",
+    "build": "node build.mjs",
+    "start": "node build.mjs --serve",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "lucide-preact": "1.94.0",
+    "preact": "10.29.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}
