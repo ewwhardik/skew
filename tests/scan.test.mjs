@@ -4,7 +4,23 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { parse } from "../core/trace.ts";
 import { solve } from "../core/solve.ts";
-import { scan, categories } from "../core/scan.ts";
+import { scan, categories, checkedScan } from "../core/scan.ts";
+
+test("runtime cross-check compares reversed and tied endpoints and detects a one-tick disagreement", () => {
+  const original = two(0, -1, 4);
+  const t = { ...original, a: original.b, b: original.a };
+  const s = solve(t);
+  assert.equal(checkedScan(t, s).reversible.length, 4);
+  assert.throws(
+    () => checkedScan(t, { ...s, max: { ...s.max, delta: s.max.delta + 1n } }),
+    /disagree/,
+  );
+  assert.throws(() => checkedScan({ ...t, a: { ...t.a } }, s), /missing/);
+  const conflict = parse(readFileSync("examples/conflict.skew", "utf8"));
+  assert.throws(() => checkedScan(conflict, s), /contradiction/);
+  const self = { ...t, a: t.b };
+  assert.equal(checkedScan(self, solve(self)).reversible.length, 4);
+});
 
 function two(gap, min, max) {
   return parse(`clock a 0 0

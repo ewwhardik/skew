@@ -1,7 +1,8 @@
 import { useMemo, useState } from "preact/hooks";
 import { ArrowRight, ChevronLeft, ChevronRight, Search } from "lucide-preact";
 import type { Trace } from "../core/trace.ts";
-import { scan, categories } from "../core/scan.ts";
+import { checkedScan, categories } from "../core/scan.ts";
+import type { Solution } from "../core/solve.ts";
 import type { Category } from "../core/scan.ts";
 import { signed } from "./chart.tsx";
 
@@ -26,12 +27,20 @@ const groups = {
 const pageSize = 6;
 export function ScanDialog({
   t,
+  solution,
   select,
 }: {
   t: Trace;
+  solution: Extract<Solution, { kind: "range" }>;
   select: (a: string, b: string) => void;
 }) {
-  const result = useMemo(() => scan(t), [t]);
+  const result = useMemo(() => {
+    try {
+      return checkedScan(t, solution);
+    } catch {
+      return null;
+    }
+  }, [t, solution]);
   const [group, setGroup] = useState<Category>(
     () => categories.find((c) => result?.[c].length) ?? "confirmed",
   );
@@ -58,7 +67,12 @@ export function ScanDialog({
         )
       : list;
   }, [result, group, filter, names]);
-  if (!result) return <p>Conflicting evidence prevents an order scan.</p>;
+  if (!result)
+    return (
+      <p role="alert">
+        Scan withheld. Its result disagrees with the verified pair.
+      </p>
+    );
   const count = categories.reduce((sum, k) => sum + result[k].length, 0);
   if (!count)
     return (

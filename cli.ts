@@ -4,7 +4,7 @@ import { solve, verdict, alternatives } from "./core/solve.ts";
 import { certificate, verify } from "./core/proof.ts";
 import { fromJaeger } from "./core/jaeger.ts";
 import { JSON_LIMIT } from "./core/json.ts";
-import { scan, categories } from "./core/scan.ts";
+import { checkedScan, categories } from "./core/scan.ts";
 import type { Scan } from "./core/scan.ts";
 
 async function read(file: string, limit: number) {
@@ -80,9 +80,7 @@ async function main(args: string[]) {
   const report = certificate(source, s);
   verify(report, source);
   if (scanning && s.kind === "range") {
-    const result = scan(t);
-    if (!result) throw new Error("The two timing searches disagree.");
-    printScan(result);
+    printScan(checkedScan(t, s));
     return;
   }
   if (proof) process.stdout.write(report);

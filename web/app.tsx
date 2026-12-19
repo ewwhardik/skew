@@ -298,17 +298,20 @@ function App() {
                 importing={modal === "import"}
               />
             ) : modal === "scan" ? (
-              <ScanDialog
-                t={t}
-                select={(a, b) => {
-                  compare(a, b);
-                  requestAnimationFrame(() =>
-                    document
-                      .querySelector(".comparison")
-                      ?.scrollIntoView({ block: "nearest" }),
-                  );
-                }}
-              />
+              s.kind === "range" && (
+                <ScanDialog
+                  solution={s}
+                  t={t}
+                  select={(a, b) => {
+                    compare(a, b);
+                    requestAnimationFrame(() =>
+                      document
+                        .querySelector(".comparison")
+                        ?.scrollIntoView({ block: "nearest" }),
+                    );
+                  }}
+                />
+              )
             ) : modal === "proof" ? (
               <Proof source={source} s={s} t={t} exportProof={exportProof} />
             ) : (

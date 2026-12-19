@@ -1,4 +1,5 @@
 import type { Trace, Event } from "./trace.ts";
+import type { Solution } from "./solve.ts";
 
 export const categories = [
   "contradicted",
@@ -67,4 +68,29 @@ export function scan(trace: Trace): Scan | null {
     }
   }
   return result;
+}
+
+// Treat the verified single-pair result as a check on the independent scan.
+// The UI can select either orientation, even for equal raw timestamps.
+export function checkedScan(
+  t: Trace,
+  proof: Extract<Solution, { kind: "range" }>,
+): Scan {
+  const result = scan(t);
+  if (!result)
+    throw new Error("Scan found a contradiction in a verified trace.");
+  if (t.a.clock === t.b.clock) return result;
+  for (const key of categories) {
+    for (const p of result[key]) {
+      const direct = p.a === t.a && p.b === t.b;
+      if (!direct && !(p.a === t.b && p.b === t.a)) continue;
+      if (
+        proof.min.delta === (direct ? p.low : -p.high) &&
+        proof.max.delta === (direct ? p.high : -p.low)
+      )
+        return result;
+      throw new Error("Scan and proof disagree on the selected gap.");
+    }
+  }
+  throw new Error("The selected events are missing from the scan.");
 }
