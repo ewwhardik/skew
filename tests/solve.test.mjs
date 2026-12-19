@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parse, ms } from "../core/trace.ts";
 import { solve, verdict, replay } from "../core/solve.ts";
+import { scan } from "../core/scan.ts";
+import { certificate, verify } from "../core/proof.ts";
 
 function pair(lo, hi) {
   return parse(`clock a 0 0
@@ -99,7 +101,36 @@ test("differential oracle: 2000 networks, 250000 assignments, every feasible gap
       s = solve(t),
       ok = all.filter((x) => legal(t, x));
     assert.equal(s.kind, ok.length ? "range" : "conflict", src);
+    verify(certificate(src, s), src);
+    const audit = scan(t);
+    assert.equal(audit === null, ok.length === 0, src);
     if (!ok.length) continue;
+    const seen = new Set();
+    for (const [category, pairs] of Object.entries(audit)) {
+      for (const { a, b, low, high } of pairs) {
+        seen.add([a.id, b.id].sort().join(" "));
+        assert.notEqual(a.clock, b.clock);
+        const actual = ok.map((x) =>
+          Number(b.time + x[b.clock] - a.time - x[a.clock]),
+        );
+        const orders = new Set(actual.map(Math.sign));
+        const observed = Math.sign(Number(b.time - a.time));
+        const expected = !orders.has(observed)
+          ? "contradicted"
+          : orders.size === 3
+            ? "reversible"
+            : orders.size === 2
+              ? "tiePossible"
+              : "confirmed";
+        assert.equal(category, expected, src);
+        assert.deepEqual(
+          [low, high],
+          [BigInt(Math.min(...actual)), BigInt(Math.max(...actual))],
+          src,
+        );
+      }
+    }
+    assert.equal(seen.size, 12);
     feasible++;
     const gaps = new Set(ok.map((x) => gap(t, x)));
     assert.equal(

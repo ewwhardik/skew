@@ -4,6 +4,8 @@ import { solve, verdict, alternatives } from "./core/solve.ts";
 import { certificate, verify } from "./core/proof.ts";
 import { fromJaeger } from "./core/jaeger.ts";
 import { JSON_LIMIT } from "./core/json.ts";
+import { scan, categories } from "./core/scan.ts";
+import type { Scan } from "./core/scan.ts";
 
 async function read(file: string, limit: number) {
   const chunks: Buffer[] = [];
@@ -22,8 +24,23 @@ async function read(file: string, limit: number) {
 const help = `node cli.ts [--proof] TRACE
 node cli.ts --verify PROOF [TRACE]
 node cli.ts --jaeger RADIUS_MS FILE
+node cli.ts --scan TRACE
 Use - for stdin. Gaps are B minus A in milliseconds.
 Exit: 0 success, 1 invalid input or proof, 2 contradictory trace.`;
+
+function printScan(result: Scan) {
+  const total = categories.reduce((n, c) => n + result[c].length, 0);
+  console.log(`${total} cross-clock pairs. First 5 per category, gaps in ms.`);
+  for (const category of categories) {
+    const pairs = result[category];
+    console.log(category + " " + pairs.length);
+    for (const { a, b, low, high } of pairs.slice(0, 5)) {
+      console.log(
+        `  ${a.id} → ${b.id}  recorded ${ms(b.time - a.time)}  feasible [${ms(low)}, ${ms(high)}]`,
+      );
+    }
+  }
+}
 
 async function main(args: string[]) {
   const [first, second, third] = args;
@@ -50,17 +67,24 @@ async function main(args: string[]) {
     return;
   }
   const proof = first === "--proof";
+  const scanning = first === "--scan";
   if (
     !first ||
-    (!proof && first.startsWith("--")) ||
-    args.length !== (proof ? 2 : 1)
+    (!proof && !scanning && first.startsWith("--")) ||
+    args.length !== (proof || scanning ? 2 : 1)
   )
     throw new Error(help);
-  const source = await read(proof ? second : first, MAX_BYTES);
+  const source = await read(proof || scanning ? second : first, MAX_BYTES);
   const t = parse(source),
     s = solve(t);
   const report = certificate(source, s);
   verify(report, source);
+  if (scanning && s.kind === "range") {
+    const result = scan(t);
+    if (!result) throw new Error("The two timing searches disagree.");
+    printScan(result);
+    return;
+  }
   if (proof) process.stdout.write(report);
   else {
     console.log(t.title + " / " + t.a.id + " (A) vs " + t.b.id + " (B)");
