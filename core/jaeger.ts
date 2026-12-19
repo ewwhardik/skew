@@ -1,50 +1,10 @@
 import { micros, ms, parse } from "./trace.ts";
 
-export const JSON_LIMIT = 262144;
+import { readIntegerDocument, record } from "./json.ts";
 function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
 }
 
-// JSON.parse validates syntax first. Then visit strings as whole tokens so a
-// quoted label cannot masquerade as a key. Reject duplicate keys before using
-// the decoded object, and inspect timestamp literals before numeric rounding.
-function decode(text: string) {
-  check(
-    text.length <= JSON_LIMIT &&
-      new TextEncoder().encode(text).length <= JSON_LIMIT,
-    "Jaeger export exceeds 256 KiB.",
-  );
-  let doc;
-  try {
-    doc = JSON.parse(text);
-  } catch {
-    throw new Error("Invalid JSON. Expected one Jaeger trace export.");
-  }
-  const stack: Set<string>[] = [];
-  const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[{}\[\]]/g;
-  for (const match of text.matchAll(tokens)) {
-    const token = match[0];
-    if (token === "{" || token === "[") {
-      stack.push(new Set());
-      check(stack.length <= 64, "JSON nesting exceeds 64 levels.");
-    } else if (token === "}" || token === "]") stack.pop();
-    else if (token.endsWith(":")) {
-      const key = JSON.parse(token.slice(0, -1)),
-        fields = stack.at(-1)!;
-      check(!fields.has(key), "Duplicate JSON field.");
-      fields.add(key);
-      if (key === "startTime" || key === "duration") {
-        const literal = /\s*(?:0|[1-9][0-9]*)\s*[,}]/y;
-        literal.lastIndex = match.index + token.length;
-        check(
-          literal.test(text),
-          "Use unsigned integer microseconds for startTime and duration.",
-        );
-      }
-    }
-  }
-  return doc;
-}
 function label(value: unknown, field: string): string {
   check(
     typeof value === "string" && /^[ -~]{1,64}$/.test(value) && value.trim(),
@@ -54,41 +14,44 @@ function label(value: unknown, field: string): string {
 }
 function time(n: unknown) {
   check(
-    typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
-    "Time outside the safe integer range.",
+    typeof n === "number" && n >= 0,
+    "Use unsigned integer microseconds for startTime and duration.",
   );
+  check(Number.isSafeInteger(n), "Time outside the safe integer range.");
   return BigInt(n);
 }
 
 export function fromJaeger(text: string, radiusMs: string) {
   const radius = micros(radiusMs);
   check(radius >= 0n, "Clock uncertainty must be nonnegative.");
-  const data = decode(text)?.data;
+  const doc = readIntegerDocument(text);
+  const data = record(doc) ? doc.data : null;
   check(
     Array.isArray(data) && data.length === 1,
     "Expected a Jaeger data array with exactly one trace.",
   );
-  const trace = data[0];
-  const spans: unknown[] = trace?.spans;
+  const trace: unknown = data[0];
+  check(record(trace), "Invalid trace object.");
+  const spans = trace.spans;
   check(
     Array.isArray(spans) && spans.length >= 1 && spans.length <= 256,
     "Expected 1 to 256 spans.",
   );
-  check(
-    trace?.processes &&
-      typeof trace.processes === "object" &&
-      !Array.isArray(trace.processes),
-    "Missing Jaeger processes.",
-  );
+  const processes = trace.processes;
+  check(record(processes), "Missing Jaeger processes.");
   const traceId = label(trace.traceID, "traceID");
   const clocks = new Map<string, string>(),
     ids = new Set<string>();
   const rows = spans.map((item) => {
-    const span = item as Record<string, unknown>;
+    const span: unknown = item;
+    check(record(span), "Invalid span object.");
     check(span?.traceID === traceId, "Mixed or missing trace IDs.");
     const pid = label(span.processID, "processID");
-    check(Object.hasOwn(trace.processes, pid), "Unknown process.");
-    const service = label(trace.processes[pid]?.serviceName, "serviceName");
+    check(
+      Object.hasOwn(processes, pid) && record(processes[pid]),
+      "Unknown process.",
+    );
+    const service = label(processes[pid].serviceName, "serviceName");
     if (!clocks.has(pid))
       clocks.set(
         pid,

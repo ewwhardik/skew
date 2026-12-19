@@ -1,8 +1,9 @@
 import { createReadStream } from "node:fs";
 import { parse, MAX_BYTES, ms } from "./core/trace.ts";
 import { solve, verdict, alternatives } from "./core/solve.ts";
-import { certificate, verify, PROOF_BYTES } from "./core/proof.ts";
-import { fromJaeger, JSON_LIMIT } from "./core/jaeger.ts";
+import { certificate, verify } from "./core/proof.ts";
+import { fromJaeger } from "./core/jaeger.ts";
+import { JSON_LIMIT } from "./core/json.ts";
 
 async function read(file: string, limit: number) {
   const chunks: Buffer[] = [];
@@ -30,18 +31,19 @@ async function main(args: string[]) {
     process.stdout.write(fromJaeger(await read(third, JSON_LIMIT), second));
     return;
   }
-  if (first === "--help") {
+  if (first === "--help" && args.length === 1) {
     console.log(help);
     return;
   }
   if (
     first === "--verify" &&
     second &&
+    third !== "" &&
     args.length <= 3 &&
     !(second === "-" && third === "-")
   ) {
     const t = verify(
-      await read(second, PROOF_BYTES),
+      await read(second, JSON_LIMIT),
       third ? await read(third, MAX_BYTES) : undefined,
     );
     console.log("Verified: " + t.title);

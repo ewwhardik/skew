@@ -1,6 +1,7 @@
 import type { Bound, Solution } from "./solve.ts";
 import { ms, parse } from "./trace.ts";
 import type { Trace } from "./trace.ts";
+import { record, readIntegerDocument } from "./json.ts";
 
 function pack({ delta, offsets, path }: Bound) {
   return { gapMs: ms(delta), correctionsMs: offsets.slice(1).map(ms), path };
@@ -15,8 +16,11 @@ export function certificate(source: string, s: Solution) {
   );
 }
 
-function requireProof(condition: unknown): asserts condition {
-  if (!condition) throw new Error("Invalid proof");
+function requireProof(
+  condition: unknown,
+  reason = "Malformed certificate.",
+): asserts condition {
+  if (!condition) throw new Error("Invalid proof: " + reason);
 }
 function decimal(value: unknown) {
   requireProof(
@@ -42,78 +46,86 @@ function chain(t: Trace, refs: unknown, start?: number, end?: number) {
     const link = t.links.find((l) => l.line === line);
     const clock = t.clocks.findIndex((c) => c.line === line);
     const rule = link ?? t.clocks[clock];
-    requireProof(rule);
+    requireProof(rule, "No bound on line " + line + ".");
     const x = link ? link.from.clock : 0,
       y = link ? link.to.clock : clock + 1;
     const recorded = link ? link.to.time - link.from.time : 0n;
     const from = ref > 0 ? x : y;
     first ??= from;
-    requireProof(cursor === undefined || cursor === from);
+    requireProof(
+      cursor === undefined || cursor === from,
+      "Disconnected path at line " + line + ".",
+    );
     cursor = ref > 0 ? y : x;
     total += ref > 0 ? rule.high - recorded : recorded - rule.low;
   }
-  requireProof(cursor === (end ?? first));
+  requireProof(cursor === (end ?? first), "Path ends on the wrong clock.");
   return total;
 }
 
 function fields(
   value: unknown,
-  keys: string,
+  keys: string[],
 ): asserts value is Record<string, unknown> {
   requireProof(
-    value &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      Object.keys(value).sort().join(",") === keys,
+    record(value) &&
+      Object.keys(value).length === keys.length &&
+      keys.every((key) => Object.hasOwn(value, key)),
+    "Expected fields " + keys.join(", ") + ".",
   );
 }
 function checkBound(t: Trace, b: unknown, upper: boolean) {
-  fields(b, "correctionsMs,gapMs,path");
+  fields(b, ["correctionsMs", "gapMs", "path"]);
   const values = b.correctionsMs;
   requireProof(Array.isArray(values) && values.length === t.clocks.length);
   const x = [0n, ...values.map(decimal)];
   t.clocks.forEach((c, i) =>
-    requireProof(c.low <= x[i + 1] && x[i + 1] <= c.high),
+    requireProof(
+      c.low <= x[i + 1] && x[i + 1] <= c.high,
+      "Correction outside bounds for " + c.name + ".",
+    ),
   );
   for (const l of t.links) {
     const gap = l.to.time + x[l.to.clock] - l.from.time - x[l.from.clock];
-    requireProof(l.low <= gap && gap <= l.high);
+    requireProof(
+      l.low <= gap && gap <= l.high,
+      "Delay violates line " + l.line + ".",
+    );
   }
   const { a, b: event } = t;
   const diff = x[event.clock] - x[a.clock];
-  requireProof(decimal(b.gapMs) === event.time - a.time + diff);
+  requireProof(
+    decimal(b.gapMs) === event.time - a.time + diff,
+    "Gap does not match witness.",
+  );
   requireProof(
     upper
       ? chain(t, b.path, a.clock, event.clock) === diff
       : chain(t, b.path, event.clock, a.clock) === -diff,
+    "Path weight does not establish the bound.",
   );
 }
 
-export const PROOF_BYTES = 262144;
 export function verify(text: string, expected?: string) {
-  requireProof(text.length <= PROOF_BYTES);
-  let doc;
+  let doc: unknown;
   try {
-    doc = JSON.parse(text);
-  } catch {
-    throw new Error("Invalid proof encoding. Use the original exported JSON.");
+    doc = readIntegerDocument(text);
+  } catch (error) {
+    throw new Error("Invalid proof: " + (error as Error).message);
   }
-  requireProof(doc?.format === "skew/1" && typeof doc.source === "string");
+  requireProof(
+    record(doc) && doc.format === "skew/1" && typeof doc.source === "string",
+  );
   if (expected !== undefined && expected !== doc.source)
     throw new Error("Proof belongs to a different trace");
   const t = parse(doc.source);
   if (Object.hasOwn(doc, "cycle")) {
-    fields(doc, "cycle,format,source");
-    requireProof(chain(t, doc.cycle) < 0n);
+    fields(doc, ["cycle", "format", "source"]);
+    requireProof(chain(t, doc.cycle) < 0n, "Cycle must have negative weight.");
   } else {
-    fields(doc, "format,max,min,source");
+    fields(doc, ["format", "max", "min", "source"]);
     checkBound(t, doc.min, false);
     checkBound(t, doc.max, true);
   }
-  // Only pretty-print after checking the depth and shape. Canonical encoding
-  // also rejects repeated JSON keys and rounded numeric literals.
-  requireProof(
-    JSON.stringify(doc, null, 2) + "\n" === text.replaceAll("\r\n", "\n"),
-  );
   return t;
 }

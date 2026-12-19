@@ -1,6 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { FileCode2, RotateCcw, Download, ArrowRight } from "lucide-preact";
-import { verify, PROOF_BYTES } from "../core/proof.ts";
+import { verify } from "../core/proof.ts";
+import { JSON_LIMIT } from "../core/json.ts";
 import { fromJaeger } from "../core/jaeger.ts";
 import { TraceError } from "../core/trace.ts";
 import checkout from "../examples/checkout.skew";
@@ -31,7 +32,7 @@ export function Editor({
     editor = useRef<HTMLTextAreaElement>(null);
   async function open(file: File) {
     try {
-      if (file.size > PROOF_BYTES)
+      if (file.size > JSON_LIMIT)
         throw new Error(
           "File too large. Use a trace up to 64 KiB or JSON up to 256 KiB.",
         );
@@ -57,8 +58,7 @@ export function Editor({
   function submit() {
     try {
       if (json) {
-        if (value.length > PROOF_BYTES)
-          throw new Error("JSON exceeds 256 KiB.");
+        if (value.length > JSON_LIMIT) throw new Error("JSON exceeds 256 KiB.");
         if (JSON.parse(value)?.format === "skew/1") {
           verify(value);
           setValue(JSON.parse(value).source);
