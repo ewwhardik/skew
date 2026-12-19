@@ -37,9 +37,11 @@ import checkout from "../examples/checkout.skew";
 import retry from "../examples/retry.skew";
 import tie from "../examples/tie.skew";
 import conflict from "../examples/conflict.skew";
+import worker from "../examples/worker.skew";
 import "./style.css";
 
-const scenarios = [checkout, retry, tie, conflict];
+const scenarios = [checkout, retry, tie, conflict, worker];
+const titles = scenarios.map((source) => parse(source).title);
 type Modal = "guide" | "edit" | "proof" | "import" | "scan" | Span | null;
 
 function App() {
@@ -144,14 +146,18 @@ function App() {
                 <option value="" disabled>
                   Load an example
                 </option>
-                {scenarios.map((src, i) => (
+                {titles.map((name, i) => (
                   <option key={i} value={i}>
-                    {parse(src).title}
+                    {name}
                   </option>
                 ))}
               </select>
             </div>
-            {scenarios.includes(source) && <span class="sample">Example</span>}
+            {scenarios.includes(source) && (
+              <span class="sample">
+                {source === worker ? "Measured · injected skew" : "Example"}
+              </span>
+            )}
             <div class="meta">
               <span>
                 <Layers />

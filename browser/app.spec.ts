@@ -1,7 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
-import { verify } from "../core/proof.ts";
+import { parse } from "../core/trace.ts";
+import { solve } from "../core/solve.ts";
+import { certificate, verify } from "../core/proof.ts";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => {
@@ -225,4 +227,37 @@ test("conflicts disable pair choices and single clocks explain why a scan is emp
   await expect(page.getByRole("dialog")).toContainText(
     "All events share one clock",
   );
+});
+test("measured worker capture shows the arithmetic behind both bounds", async ({
+  page,
+}) => {
+  await page
+    .getByLabel("Load example")
+    .selectOption({ label: "Worker round trips" });
+  await page.getByText("Recorded", { exact: true }).click();
+  await expect(page.locator(".playhead strong")).toHaveText("+9.781 ms");
+  await page.getByText("View proof").click();
+  const box = page.getByRole("dialog");
+  await expect(box).toContainText("worker − main ≥ -10.113 ms");
+  await expect(box).toContainText("9.781 − 10.113 = -0.332 ms");
+  await expect(box).toContainText("9.781 − 9.854 = -0.073 ms");
+});
+test("reformatted proof import verifies math and rejects a changed witness", async ({
+  page,
+}) => {
+  await page.locator("header .btn").first().click();
+  const editor = page.getByLabel("Trace source");
+  const source = readFileSync("examples/checkout.skew", "utf8");
+  const doc = JSON.parse(certificate(source, solve(parse(source))));
+  doc.max.correctionsMs[0] = "100";
+  await editor.fill(JSON.stringify(doc));
+  await page.getByText("Review JSON").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "outside bounds for gateway",
+  );
+  doc.max.correctionsMs[0] = "0";
+  await editor.fill(JSON.stringify(doc));
+  await page.getByText("Review JSON").click();
+  await expect(page.getByRole("alert")).toContainText("Proof verified");
+  await expect(editor).toHaveValue(source);
 });

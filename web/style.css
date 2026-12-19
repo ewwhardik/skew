@@ -879,6 +879,17 @@ textarea {
 .dialogbody .error {
   color: #ad281c;
 }
+.cite strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #233452;
+}
+.dialogbody .equation {
+  color: #174dca;
+  font: 550 13px var(--mono);
+  margin: 14px 0;
+}
 .ok {
   color: #007761;
 }

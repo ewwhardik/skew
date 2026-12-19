@@ -1,4 +1,4 @@
-import { useState, useRef } from "preact/hooks";
+import { useState, useRef, useMemo } from "preact/hooks";
 import {
   Globe,
   Layers,
@@ -30,13 +30,11 @@ type Props = {
 };
 const rowHeight = 62;
 
-// Use the union of raw and feasible endpoints as a stable viewport while replaying.
+// Hold the viewport still across all feasible replays. Raw mode gets its
+// own scale so that a displaced clock cannot compress the corrected view.
 // Parallel or overlapping spans get separate tracks, including their uncertainty.
-function layout(t: Trace, s: Solution) {
-  const windows =
-    s.kind === "range"
-      ? s.windows
-      : t.clocks.map(() => ({ low: 0n, high: 0n }));
+function layout(t: Trace, s: Solution, recorded: boolean) {
+  const windows = !recorded && s.kind === "range" ? s.windows : [];
   const rows: Span[][] = [];
   const tracks = new Map<string, number>();
   let lo = Infinity,
@@ -49,8 +47,8 @@ function layout(t: Trace, s: Solution) {
     const ends: bigint[] = [];
     const base = rows.length;
     for (const span of spans) {
-      const first = span.start + (low < 0n ? low : 0n),
-        last = span.end + (high > 0n ? high : 0n);
+      const first = span.start + low,
+        last = span.end + high;
       lo = Math.min(lo, Number(first));
       hi = Math.max(hi, Number(last));
       let track = ends.findIndex((x) => x < first);
@@ -90,7 +88,10 @@ export function Timeline({
   const [zoom, setZoom] = useState(1),
     [links, setLinks] = useState(true);
   const frame = useRef<HTMLDivElement>(null);
-  const { rows, tracks, ticks, pct } = layout(t, s);
+  const { rows, tracks, ticks, pct } = useMemo(
+    () => layout(t, s, recorded),
+    [t, s, recorded],
+  );
   const x = (e: Event) => pct(e.time + offsets[e.clock]);
   const y = (e: Event) => (tracks.get(e.id.split(".")[0])! + 0.5) * rowHeight;
   const height = rows.length * rowHeight;

@@ -33,31 +33,37 @@ function decimal(value: unknown) {
   return exact;
 }
 
-// Verify by substitution and telescoping only. No solver or graph imports.
-// Walk the cited input lines, rebuilding a single inequality at a time.
+// The UI presents the same inequalities checked here. Reconstruct them
+// from the cited input lines without importing the search algorithm.
+export function inequality(t: Trace, ref: number) {
+  requireProof(Number.isSafeInteger(ref) && ref !== 0);
+  const line = Math.abs(ref);
+  const link = t.links.find((l) => l.line === line);
+  const clock = t.clocks.findIndex((c) => c.line === line);
+  const rule = link ?? t.clocks[clock];
+  requireProof(rule, "No bound on line " + line + ".");
+  const x = link ? link.from.clock : 0,
+    y = link ? link.to.clock : clock + 1;
+  const recorded = link ? link.to.time - link.from.time : 0n;
+  return ref > 0
+    ? { from: x, to: y, limit: rule.high - recorded }
+    : { from: y, to: x, limit: recorded - rule.low };
+}
+
 function chain(t: Trace, refs: unknown, start?: number, end?: number) {
   requireProof(Array.isArray(refs) && refs.length <= t.clocks.length + 1);
   let first = start,
     cursor = start,
     total = 0n;
   for (const ref of refs) {
-    requireProof(Number.isSafeInteger(ref) && ref !== 0);
-    const line = Math.abs(ref);
-    const link = t.links.find((l) => l.line === line);
-    const clock = t.clocks.findIndex((c) => c.line === line);
-    const rule = link ?? t.clocks[clock];
-    requireProof(rule, "No bound on line " + line + ".");
-    const x = link ? link.from.clock : 0,
-      y = link ? link.to.clock : clock + 1;
-    const recorded = link ? link.to.time - link.from.time : 0n;
-    const from = ref > 0 ? x : y;
+    const { from, to, limit } = inequality(t, ref);
     first ??= from;
     requireProof(
       cursor === undefined || cursor === from,
-      "Disconnected path at line " + line + ".",
+      "Disconnected path at line " + Math.abs(ref) + ".",
     );
-    cursor = ref > 0 ? y : x;
-    total += ref > 0 ? rule.high - recorded : recorded - rule.low;
+    cursor = to;
+    total += limit;
   }
   requireProof(cursor === (end ?? first), "Path ends on the wrong clock.");
   return total;

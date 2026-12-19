@@ -1,0 +1,17 @@
+title Worker round trips
+# Measured message times with a synthetic worker shift of 9.918 ms.
+clock main 0 0
+clock worker -100 100
+span call0 main 0 0.791 Sort 1000 items
+span task0 worker 10.314 10.588 Local sort
+link call0.start task0.start 0 0.791
+link task0.end call0.end 0 0.791
+span call1 main 1.267 4.104 Sort 10000 items
+span task1 worker 11.543 13.885 Local sort
+link call1.start task1.start 0 2.837
+link task1.end call1.end 0 2.837
+span call2 main 4.232 4.918 Sort 4000 items
+span task2 worker 14.345 14.772 Local sort
+link call2.start task2.start 0 0.686
+link task2.end call2.end 0 0.686
+compare call1.end task1.end
