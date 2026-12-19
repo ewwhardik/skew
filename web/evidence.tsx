@@ -1,5 +1,9 @@
+import { useState, useLayoutEffect } from "preact/hooks";
 import {
   Shuffle,
+  Crosshair,
+  Play,
+  Pause,
   Check,
   ArrowRight,
   ShieldCheck,
@@ -14,7 +18,7 @@ import { inequality } from "../core/proof.ts";
 
 function explanation(low: bigint, high: bigint) {
   if (low < 0n && high > 0n)
-    return `B could happen ${ms(-low)} ms before A or ${ms(high)} ms after it.`;
+    return `B can occur ${ms(-low)} ms before A or ${ms(high)} ms after.`;
   if (low === 0n && high === 0n)
     return "Both events must happen at the same time.";
   const [first, last, min, max] =
@@ -26,76 +30,160 @@ function explanation(low: bigint, high: bigint) {
   const delay = min === max ? "exactly " + ms(min) : ms(min) + " to " + ms(max);
   return `${last} follows ${first} by ${delay} ms.`;
 }
-type ResultProps = {
-  s: Extract<Solution, { kind: "range" }>;
-  delta: bigint;
-  raw: boolean;
-  observed: bigint;
-  showProof: () => void;
-  seek: (n: bigint) => void;
-};
+type Range = Extract<Solution, { kind: "range" }>;
 export function Result({
+  s,
+  showProof,
+  plan,
+  checkout,
+}: {
+  s: Range;
+  showProof: () => void;
+  plan: () => void;
+  checkout: boolean;
+}) {
+  const low = s.min.delta,
+    high = s.max.delta;
+  const ambiguous = low <= 0n && high >= 0n && low !== high;
+  return (
+    <div class="result">
+      <div class="resulthead">
+        <h3>Order verdict</h3>
+        <button class="prooflink" onClick={showProof}>
+          View proof <ArrowRight />
+        </button>
+      </div>
+      <h2
+        key={verdict(s)}
+        aria-live="polite"
+        class={ambiguous ? "uncertain" : "certain"}
+      >
+        {ambiguous ? <Shuffle /> : <Check />}
+        {verdict(s)}
+      </h2>
+      <p>
+        {checkout
+          ? `Payment could finish ${ms(-low)} ms before the timeout or ${ms(high)} ms after it.`
+          : explanation(low, high)}
+      </p>
+      {ambiguous && (
+        <button class="plan" onClick={plan}>
+          <Crosshair /> What would settle it?
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Playback({
   s,
   delta,
   raw,
   observed,
-  showProof,
   seek,
-}: ResultProps) {
+  paused,
+}: {
+  s: Range;
+  delta: bigint;
+  raw: boolean;
+  observed: bigint;
+  seek: (n: bigint) => void;
+  paused: boolean;
+}) {
   const low = s.min.delta,
     high = s.max.delta;
-  const ambiguous = low <= 0n && high >= 0n && low !== high;
   const gap = raw ? observed : delta;
   const position = gap < low ? low : gap > high ? high : gap;
+  const [playing, play] = useState(false);
+  function move(n: bigint) {
+    play(false);
+    seek(n);
+  }
+  useLayoutEffect(() => {
+    if (!playing) return;
+    if (paused || raw) {
+      play(false);
+      return;
+    }
+    const from = delta === high ? low : delta;
+    const start = performance.now();
+    // Each frame is an integer point in the closed interval. No interpolated screen coordinates.
+    let frame: number;
+    const step = (now: number) => {
+      const elapsed = BigInt(Math.max(0, Math.round(now - start)));
+      const next = from + ((high - low) * elapsed) / 6000n;
+      if (next >= high) move(high);
+      else {
+        seek(next);
+        frame = requestAnimationFrame(step);
+      }
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, paused, raw, s]);
   return (
-    <div class="result">
-      <div class="resulthead">
-        <h2 aria-live="polite" class={ambiguous ? "uncertain" : "certain"}>
-          {ambiguous ? <Shuffle /> : <Check />}
-          {verdict(s)}
-        </h2>
-        <button class="prooflink" onClick={showProof}>
-          View proof
-          <ArrowRight />
-        </button>
-      </div>
-      <p>{explanation(low, high)}</p>
+    <div class="playback" data-playing={playing ? "true" : "false"}>
       <div class="playhead">
         <span>
           {raw ? "Recorded gap" : "Replay gap"} <span class="mono">B − A</span>
-          {position !== gap && " · Outside feasible range"}
         </span>
         <strong class="mono">{signed(gap)} ms</strong>
+        {position !== gap && (
+          <small class="uncertain">Outside feasible range</small>
+        )}
       </div>
-      {low !== high ? (
+      {low === high ? (
+        <small>Only one possible gap · {signed(low)} ms</small>
+      ) : (
         <>
-          <input
-            class="scrub"
-            type="range"
-            aria-label="Replay gap"
-            aria-valuetext={signed(position) + " milliseconds"}
-            min={String(low)}
-            max={String(high)}
-            step="1"
-            value={String(position)}
-            style={{
-              "--progress":
-                (100 * Number(position - low)) / Number(high - low) + "%",
-            }}
-            onInput={(e) => seek(BigInt(e.currentTarget.value))}
-          />
+          <div class="track">
+            <button
+              class="play"
+              aria-label={playing ? "Pause replay" : "Play replay"}
+              title={playing ? "Pause replay" : "Play replay"}
+              onClick={() => {
+                if (raw) seek(low);
+                play(!playing);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <div class="rail">
+              <input
+                class="scrub"
+                type="range"
+                aria-label="Replay gap"
+                aria-valuetext={signed(position) + " milliseconds"}
+                min={String(low)}
+                max={String(high)}
+                step="1"
+                value={String(position)}
+                style={{
+                  "--progress":
+                    (100 * Number(position - low)) / Number(high - low) + "%",
+                }}
+                onInput={(e) => move(BigInt(e.currentTarget.value))}
+              />
+              {low < 0n && high > 0n && (
+                <i
+                  class="zero"
+                  style={{
+                    left: (100 * Number(-low)) / Number(high - low) + "%",
+                  }}
+                />
+              )}
+            </div>
+          </div>
           <div class="ends">
-            <button onClick={() => seek(low)}>{signed(low)} ms</button>
+            <button onClick={() => move(low)}>{signed(low)} ms</button>
             {low < 0n && high > 0n && (
-              <button class="tie" onClick={() => seek(0n)}>
+              <button class="tie" onClick={() => move(0n)}>
                 Tie
               </button>
             )}
-            <button onClick={() => seek(high)}>{signed(high)} ms</button>
+            <button onClick={() => move(high)}>{signed(high)} ms</button>
           </div>
         </>
-      ) : (
-        <small>The evidence fixes this gap exactly.</small>
       )}
     </div>
   );
@@ -173,8 +261,8 @@ export function Proof({
             </>
           ) : (
             <p>
-              No single clock or delay bound can restore consistency within the
-              input limits.
+              With drift rates fixed, no single clock, shift or delay bound can
+              restore consistency within the input limits.
             </p>
           )}
         </>

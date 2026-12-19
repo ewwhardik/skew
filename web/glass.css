@@ -1,0 +1,278 @@
+/* Keep the plot and its sticky labels opaque. The shell can show the light behind it. */
+:root {
+  --glass: color-mix(in srgb, var(--panel) 78%, transparent);
+  --rim: #b2d5ff29;
+  --shine: #e9f7ff12;
+  --glow: #3bffcd20;
+  --sky: #5180ff2e;
+  --smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-theme="light"] {
+  --rim: #304d682a;
+  --shine: #ffffffc9;
+  --sky: #3c89ff25;
+  --glow: #24d9ba2c;
+}
+.atmosphere {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 790px;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 62% at 18% 12%, var(--glow), transparent),
+    radial-gradient(ellipse 48% 52% at 75% 17%, var(--sky), transparent),
+    radial-gradient(ellipse 40% 35% at 108% 55%, #9251ff18, transparent);
+}
+.atmosphere svg {
+  width: 100%;
+  height: 490px;
+  opacity: 0.205;
+}
+header,
+.card,
+dialog {
+  background:
+    linear-gradient(120deg, var(--shine), transparent 26%), var(--glass);
+  backdrop-filter: blur(24px) saturate(140%);
+  border-color: var(--rim);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 12px 32px #01050c12;
+}
+header {
+  background: color-mix(in srgb, var(--panel) 68%, transparent);
+}
+dialog {
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow:
+    inset 0 1px var(--shine),
+    0 30px 90px #0004;
+}
+dialog::backdrop {
+  background: #02061585;
+  backdrop-filter: blur(7px);
+}
+.brand svg {
+  filter: drop-shadow(0 2px 9px var(--glow));
+}
+.brand path:nth-child(2) {
+  opacity: 0.83;
+}
+.brand path:last-child {
+  opacity: 0.66;
+}
+.btn:not(.primary),
+.event,
+.modes,
+.zoom,
+.sample,
+.tabs .filter {
+  background:
+    linear-gradient(160deg, var(--shine), transparent),
+    color-mix(in srgb, var(--raised) 78%, transparent);
+  border-color: var(--rim);
+  box-shadow:
+    inset 0 1px var(--shine),
+    0 2px 6px #00000008;
+}
+.event {
+  cursor: pointer;
+}
+.event:hover,
+.event:focus-within {
+  border-color: var(--accent);
+}
+.primary,
+.play {
+  box-shadow:
+    inset 0 1px 1px #ffffff52,
+    0 2px 18px var(--glow);
+}
+.scroll {
+  background: var(--panel);
+}
+.bar {
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--solid) 17%, transparent),
+      transparent 65%
+    ),
+    var(--fill);
+  box-shadow:
+    inset 4px 0 var(--solid),
+    inset 0 1px var(--shine),
+    0 2px 7px #01051215;
+}
+[data-theme="light"] .bar {
+  color: color-mix(in srgb, var(--solid) 35%, #04132b);
+}
+[data-theme="light"] .tile {
+  color: color-mix(in srgb, var(--solid) 50%, #04132b);
+}
+.modes {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.modes:before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  z-index: -1;
+  background: var(--active);
+  box-shadow:
+    0 1px 4px #0002,
+    inset 0 1px var(--shine);
+  border-radius: 6px;
+}
+.modes:has(button + button[aria-pressed="true"]):before {
+  transform: translateX(100%);
+}
+.modes button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+.swap.btn {
+  background: var(--raised);
+}
+@media (max-width: 760px) {
+  .atmosphere svg {
+    width: 185%;
+    height: 310px;
+    opacity: 0.16;
+  }
+  .playback {
+    order: 1;
+  }
+  .selects {
+    order: 2;
+  }
+  .plan {
+    min-height: 28px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      translate: 0 7px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes bloom {
+    from {
+      opacity: 0;
+      scale: 0.975;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+  @keyframes float-ribbon {
+    from {
+      transform: translate(-1%, -2%) scale(1.035);
+    }
+    to {
+      transform: translate(1%, 2%) scale(1.06);
+    }
+  }
+  @keyframes stripe {
+    from {
+      translate: -6px 0;
+      opacity: 0.2;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  @keyframes halo {
+    50% {
+      box-shadow: 0 0 0 6px var(--glow);
+    }
+  }
+  .atmosphere svg {
+    animation: float-ribbon 4.5s var(--smooth) both;
+  }
+  .brand path {
+    animation: stripe 0.55s var(--smooth) backwards;
+  }
+  .brand path:nth-child(2) {
+    animation-delay: 0.055s;
+  }
+  .brand path:nth-child(3) {
+    animation-delay: 0.11s;
+  }
+  .intro,
+  .timeline,
+  .comparison,
+  .evidence,
+  .result h2,
+  .toast {
+    animation: arrive 0.38s var(--smooth) backwards;
+  }
+  .comparison {
+    animation-delay: 0.045s;
+  }
+  .evidence {
+    animation-delay: 0.09s;
+  }
+  .dialogbody {
+    animation: bloom 0.23s var(--smooth);
+  }
+  .btn,
+  .theme,
+  .proposals button,
+  .event,
+  .tabs button,
+  .bar,
+  .play,
+  .modes:before,
+  .heading svg {
+    transition:
+      color 0.18s,
+      background-color 0.18s,
+      border-color 0.18s,
+      box-shadow 0.2s,
+      filter 0.2s,
+      transform 0.28s var(--smooth),
+      scale 0.2s var(--smooth);
+  }
+  .btn:not(:disabled):active,
+  .play:active {
+    scale: 0.96;
+  }
+  .theme:hover {
+    transform: rotate(20deg);
+  }
+  .heading:hover svg {
+    transform: translateY(2px);
+  }
+  .bar:hover {
+    filter: brightness(1.13);
+  }
+  .playback[data-playing="true"] .play {
+    animation: halo 1.3s ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .atmosphere {
+    display: none;
+  }
+  header,
+  .card,
+  dialog {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
+}

@@ -261,3 +261,138 @@ test("reformatted proof import verifies math and rejects a changed witness", asy
   await expect(page.getByRole("alert")).toContainText("Proof verified");
   await expect(editor).toHaveValue(source);
 });
+
+test("a hypothetical calibration settles a disputed order without changing the evidence", async ({
+  page,
+}) => {
+  await page.getByText("What would settle it?").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /payments.*B first/ }).click();
+  await expect(dialog).toContainText("Hypothetical · B always first");
+  const pending = page.waitForEvent("download");
+  await dialog.getByText("Export hypothetical proof").click();
+  const proof = readFileSync(await (await pending).path(), "utf8");
+  expect(proof).toContain("HYPOTHETICAL");
+  const answer = solve(verify(proof));
+  expect(answer.kind === "range" && answer.max.delta).toBe(-1n);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Order uncertain")).toBeVisible();
+  await expect(page.locator(".playhead strong")).toHaveText("+40 ms");
+});
+test("edit clock bounds, reject an inverted interval, then undo and redo", async ({
+  page,
+}) => {
+  await page.getByLabel("Edit payments bounds").click();
+  await page.getByLabel("Minimum (ms)").fill("51");
+  await page.getByText("Apply bounds").click();
+  await expect(page.getByRole("alert")).toContainText("Minimum");
+  await page.getByLabel("Minimum (ms)").fill("-7.999");
+  await page.getByText("Apply bounds").click();
+  await expect(page.getByText("A always first")).toBeVisible();
+  await page.getByLabel("Undo").click();
+  await expect(page.getByText("Order uncertain")).toBeVisible();
+  await page.getByLabel("Redo").click();
+  await expect(page.getByText("A always first")).toBeVisible();
+});
+test("playback pauses, switches themes and stops on a new comparison", async ({
+  page,
+}) => {
+  await page.getByLabel("Play replay").click();
+  await expect(page.locator(".playhead strong")).not.toHaveText("+40 ms");
+  await page.getByLabel("Pause replay").click();
+  const frozen = await page.locator(".playhead strong").textContent();
+  await page.getByLabel("Use light theme").click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.locator(".playhead strong")).toHaveText(frozen!);
+  await page.getByLabel("Play replay").click();
+  await page.getByLabel("Swap events").click();
+  await expect(page.getByLabel("Play replay")).toBeVisible();
+  await expect(page.locator(".playhead strong")).toHaveText("+20 ms");
+});
+test("motion preferences, drift evidence and reconstructed incident", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page
+    .getByLabel("Load example")
+    .selectOption({ label: "Drifting sensor" });
+  await expect(page.locator(".playhead strong")).toHaveText("+1 ms");
+  await expect(page.locator(".connectors g")).toHaveCount(1);
+  await page.getByRole("button", { name: /Timing rules/ }).click();
+  await expect(page.locator(".data")).toContainText("shift");
+  await expect(page.locator(".data")).toContainText("-100 ms");
+  await page.getByLabel("Filter evidence").fill("drift");
+  await expect(page.locator(".data tbody tr")).toHaveCount(1);
+  await page
+    .getByLabel("Load example")
+    .selectOption({ label: "GitHub outage - October 2018" });
+  await expect(page.locator(".playhead strong")).toHaveText("+136999.999 ms");
+  await expect(page.getByText(/Reconstruction of/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(
+    await page
+      .locator(".atmosphere svg")
+      .evaluate((el) => getComputedStyle(el).animationName),
+  ).toBe("none");
+});
+test("maximum spans are searchable, selectable and scannable", async ({
+  page,
+}) => {
+  const trace = [
+    ...Array.from({ length: 128 }, (_, i) => "clock c" + i + " -1 1"),
+    ...Array.from(
+      { length: 2048 },
+      (_, i) => "span s" + i + " c" + (i % 128) + " 0 0",
+    ),
+    "compare s1.start s0.end",
+  ].join("\n");
+  await page.getByText("Edit trace").click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "maximum.skew",
+    mimeType: "text/plain",
+    buffer: Buffer.from(trace),
+  });
+  await expect(page.getByLabel("Trace source")).toHaveValue(trace);
+  await page.getByText("Apply trace").click();
+  await expect(page.locator(".bar")).toHaveCount(2);
+  await page.getByRole("button", { name: /Spans/ }).click();
+  await page.getByLabel("Next entries").click();
+  await expect(page.locator(".pagination")).toContainText("9–16 of 2048");
+  await page.getByLabel("Filter evidence").fill("s2047");
+  await page.getByLabel("Open s2047").click();
+  await page.getByText("Set A", { exact: true }).first().click();
+  await expect(page.locator(".event.p0")).toContainText("s2047.start");
+  await page.getByLabel("Event B", { exact: true }).click();
+  await page.getByLabel("Find event").fill("s101.end");
+  await page.getByRole("button", { name: /s101.end/ }).click();
+  await expect(page.locator(".event.p1")).toContainText("s101.end");
+  await page.getByText("Scan pairs").click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "8,323,072 cross-clock pairs",
+  );
+});
+test("import real job times from Skew's deployment and inspect their precision", async ({
+  page,
+}) => {
+  await page.locator("header .btn").first().click();
+  await page.locator("input[type=file]").setInputFiles("examples/jobs.json");
+  await page.getByText("Review JSON").click();
+  await expect(page.getByRole("alert")).toContainText("truncated");
+  await page.getByText("Apply trace").click();
+  await expect(page.locator("h1")).toHaveText("GitHub Actions run 50462800499");
+  await expect(page.locator(".playhead strong")).toHaveText("+8999.999 ms");
+  await page.getByRole("button", { name: "+7000.001 ms" }).click();
+  await expect(page.locator(".playhead strong")).toHaveText("+7000.001 ms");
+});
+test("focus rescales to the comparison and restores the surrounding trace", async ({
+  page,
+}) => {
+  await page.getByText("Focus A/B").click();
+  await expect(page.locator(".bar")).toHaveCount(2);
+  await expect(page.locator(".pin")).toHaveCount(2);
+  await page.getByText("All spans").click();
+  await expect(page.locator(".bar")).toHaveCount(5);
+});

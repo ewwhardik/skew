@@ -20,17 +20,22 @@ import {
   ChartGantt,
   X,
   TriangleAlert,
-  GitCompareArrows,
+  Sun,
+  Moon,
+  Undo2,
+  Redo2,
   ShieldCheck,
   Radar,
 } from "lucide-preact";
-import { parse, withPair } from "../core/trace.ts";
-import type { Span } from "../core/trace.ts";
+import { parse, withPair, ms } from "../core/trace.ts";
+import type { Span, Clock } from "../core/trace.ts";
 import { solve, replay } from "../core/solve.ts";
 
 import { certificate, verify } from "../core/proof.ts";
+import { Plan } from "./plan.tsx";
 import { Editor, Guide, save } from "./editor.tsx";
-import { Proof, Result } from "./evidence.tsx";
+import { Constraints, EditClock, EventPicker } from "./constraints.tsx";
+import { Proof, Result, Playback } from "./evidence.tsx";
 import { ScanDialog } from "./scan.tsx";
 import { Timeline, SpanInfo } from "./chart.tsx";
 import checkout from "../examples/checkout.skew";
@@ -38,14 +43,73 @@ import retry from "../examples/retry.skew";
 import tie from "../examples/tie.skew";
 import conflict from "../examples/conflict.skew";
 import worker from "../examples/worker.skew";
+import drift from "../examples/drift.skew";
+import ci from "../examples/ci.skew";
+import incident from "../examples/incident.skew";
 import "./style.css";
+import "./glass.css";
 
-const scenarios = [checkout, retry, tie, conflict, worker];
+// The ribbons are decorative. Keep them outside the plot's time scale.
+const backdrop = (
+  <div class="atmosphere" aria-hidden="true">
+    <svg viewBox="0 0 1600 520" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="ribbon">
+          <stop stop-color="#36cecb" stop-opacity="0" />
+          <stop offset=".35" stop-color="#49ebd7" />
+          <stop offset=".74" stop-color="#649efe" />
+          <stop offset="1" stop-color="#ac87ff" stop-opacity=".16" />
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="url(#ribbon)" stroke-width="1">
+        {Array.from({ length: 36 }, (_, i) => (
+          <path
+            key={i}
+            d={`M-10 ${110 + i * 6} C 350 ${440 - i * 7} 610 ${-125 + i * 7} 967 ${131 + i * 2} S 1460 ${120 - i * 8} 1640 ${44 + 6 * i}`}
+          />
+        ))}
+      </g>
+    </svg>
+  </div>
+);
+
+const scenarios = [checkout, retry, tie, conflict, worker, drift, incident, ci];
 const titles = scenarios.map((source) => parse(source).title);
-type Modal = "guide" | "edit" | "proof" | "import" | "scan" | Span | null;
+type Modal =
+  | "a"
+  | "b"
+  | "guide"
+  | "edit"
+  | "plan"
+  | "proof"
+  | "import"
+  | "scan"
+  | Span
+  | Clock
+  | null;
 
 function App() {
-  const [source, setSource] = useState(checkout);
+  const [history, setHistory] = useState({
+    past: [] as string[],
+    source: checkout,
+    future: [] as string[],
+  });
+  const { past, source, future } = history;
+  const [light, setLight] = useState(() => {
+    try {
+      return localStorage.getItem("skew.theme") === "light";
+    } catch {
+      return false;
+    }
+  });
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    try {
+      localStorage.setItem("skew.theme", light ? "light" : "dark");
+    } catch {
+      /* Private browsing without storage. */
+    }
+  }, [light]);
   const [modal, setModal] = useState<Modal>(null);
   const [notice, setNotice] = useState("");
   const [recorded, setRecorded] = useState(false);
@@ -68,6 +132,32 @@ function App() {
     const id = setTimeout(() => setNotice(""), 4200);
     return () => clearTimeout(id);
   }, [notice]);
+  const menus = useMemo(
+    () =>
+      (["a", "b"] as const).map((key) =>
+        t.spans.length > 80 ? (
+          <button
+            class="picker"
+            aria-label={"Event " + key.toUpperCase()}
+            value={t[key].id}
+            onClick={() => setModal(key)}
+          />
+        ) : (
+          <select
+            aria-label={"Event " + key.toUpperCase()}
+            value={t[key].id}
+            onChange={(e) => choose(key, e.currentTarget.value)}
+          >
+            {Array.from(t.events.values()).map((e) => (
+              <option key={e.id} value={e.id}>
+                {t.clocks[e.clock - 1].name} · {e.id}
+              </option>
+            ))}
+          </select>
+        ),
+      ),
+    [t, history],
+  );
   const raw = s.kind === "conflict" || recorded;
   const delta = s.kind === "range" ? (target ?? s.max.delta) : 0n;
   const offsets = raw
@@ -75,7 +165,31 @@ function App() {
     : replay(s, delta);
   function load(text: string, reset = true) {
     parse(text);
-    setSource(text);
+    if (source !== text)
+      setHistory({
+        past: [...past.slice(-19), source],
+        source: text,
+        future: [],
+      });
+    resetView(reset);
+  }
+  function travel(back: boolean) {
+    if (back && past.length)
+      setHistory({
+        past: past.slice(0, -1),
+        source: past.at(-1)!,
+        future: [source, ...future],
+      });
+    else if (!back && future.length)
+      setHistory({
+        past: [...past, source],
+        source: future[0],
+        future: future.slice(1),
+      });
+    else return;
+    resetView(true);
+  }
+  function resetView(reset: boolean) {
     setRecorded(false);
     setTarget(null);
     if (reset) setVersion((v) => v + 1);
@@ -94,28 +208,46 @@ function App() {
   const exportProof = () => save("skew-proof.json", proof);
   const title =
     typeof modal === "object"
-      ? modal?.label
+      ? modal && ("name" in modal ? "Edit " + modal.name : modal.label)
       : {
           guide: "How Skew works",
+          a: "Choose event A",
+          b: "Choose event B",
           edit: "Edit trace",
           proof: "Order proof",
+          plan: "What would settle it?",
           scan: "Event order scan",
           import: "Import trace",
         }[modal];
   return (
     <>
+      {backdrop}
       <header>
         <div class="wrap nav">
           <div class="brand">
             <svg viewBox="0 0 34 32" aria-hidden="true">
-              <path d="M11 2H34L29 9H6ZM6 12H29L24 19H1ZM5 22H24L19 29H0Z" />
+              <path d="M11 2H34L29 9H6Z" />
+              <path d="M6 12H29L24 19H1Z" />
+              <path d="M5 22H24L19 29H0Z" />
             </svg>
-            Skew
+            Skew <span>Trace explorer</span>
           </div>
           <div class="actions">
-            <button class="help" onClick={() => setModal("guide")}>
+            <button
+              aria-label="Guide"
+              class="help"
+              onClick={() => setModal("guide")}
+            >
               <BookOpen />
-              Guide
+              <span>Guide</span>
+            </button>
+            <button
+              class="help theme"
+              title={light ? "Use dark theme" : "Use light theme"}
+              aria-label={light ? "Use dark theme" : "Use light theme"}
+              onClick={() => setLight(!light)}
+            >
+              {light ? <Moon /> : <Sun />}
             </button>
             <i class="divider" />
             <button class="btn" onClick={() => setModal("import")}>
@@ -155,13 +287,19 @@ function App() {
             </div>
             {scenarios.includes(source) && (
               <span class="sample">
-                {source === worker ? "Measured · injected skew" : "Example"}
+                {source === ci
+                  ? "Measured"
+                  : source === worker
+                    ? "Injected skew"
+                    : source === incident
+                      ? "Reconstruction"
+                      : "Example"}
               </span>
             )}
             <div class="meta">
               <span>
                 <Layers />
-                {t.clocks.length} service{t.clocks.length === 1 ? "" : "s"}
+                {t.clocks.length} clock{t.clocks.length === 1 ? "" : "s"}
               </span>
               <span>
                 <ChartGantt />
@@ -169,11 +307,29 @@ function App() {
               </span>
               <span>
                 <Link2 />
-                {t.links.length} link{t.links.length === 1 ? "" : "s"}
+                {t.links.length} rule{t.links.length === 1 ? "" : "s"}
               </span>
             </div>
           </div>
           <div class="traceactions">
+            <div class="zoom history">
+              <button
+                disabled={!past.length}
+                title="Undo"
+                aria-label="Undo"
+                onClick={() => travel(true)}
+              >
+                <Undo2 />
+              </button>
+              <button
+                disabled={!future.length}
+                title="Redo"
+                aria-label="Redo"
+                onClick={() => travel(false)}
+              >
+                <Redo2 />
+              </button>
+            </div>
             {s.kind === "range" && (
               <button class="btn scanbtn" onClick={() => setModal("scan")}>
                 <Radar />
@@ -186,83 +342,136 @@ function App() {
             </button>
           </div>
         </div>
-        <Timeline
+        {source.startsWith(
+          "title GitHub Actions run 50462800499\n# Assumes",
+        ) && (
+          <p class="note">
+            <a
+              href="https://github.com/ewwhardik/skew/actions/runs/50462800499"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Skew’s own deployment
+            </a>{" "}
+            · How long after browser tests did publishing start? Each UTC
+            timestamp is assumed truncated to seconds.
+          </p>
+        )}
+        {source.includes("# Reconstructed from GitHub's October 21") && (
+          <p class="note">
+            Reconstruction of{" "}
+            <a
+              href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub’s incident report
+            </a>
+            . The example assumes truncated minutes and exactly 43 seconds of
+            lost connectivity. Times start at 22:52 UTC.
+          </p>
+        )}
+        {source.includes("# HYPOTHETICAL calibration") && (
+          <p class="note uncertain">
+            Hypothetical calibration · This preview assumes a measurement. Check
+            the trace before relying on this result.
+          </p>
+        )}
+        <div class="bench">
+          <Timeline
+            key={version}
+            t={t}
+            s={s}
+            offsets={offsets}
+            recorded={raw}
+            setRecorded={setRecorded}
+            inspect={setModal}
+          />
+          {s.kind === "conflict" ? (
+            <div class="card warning">
+              <h2>
+                <TriangleAlert />
+                Conflicting evidence
+              </h2>
+              <p>
+                No clock settings satisfy lines{" "}
+                {s.cycle.map(Math.abs).join(", ")} together. The timeline shows
+                recorded times.
+              </p>
+              <button class="btn" onClick={() => setModal("proof")}>
+                Inspect contradiction
+                <ArrowRight />
+              </button>
+            </div>
+          ) : (
+            <section class="card comparison">
+              <Result
+                checkout={source === checkout}
+                s={s}
+                plan={() => setModal("plan")}
+                showProof={() => setModal("proof")}
+              />
+              <div class="selects">
+                <h3>Compare events</h3>
+                <div class="pairs">
+                  {(["a", "b"] as const).map((key, i) => (
+                    <label class={"event p" + i} key={key}>
+                      <b>{key.toUpperCase()}</b>
+                      <span class="eventname">
+                        <strong>{t.clocks[t[key].clock - 1].name}</strong>
+                        <small>{t[key].id}</small>
+                      </span>
+                      <span class="mono">
+                        {ms(t[key].time + offsets[t[key].clock])} ms
+                      </span>
+                      {menus[i]}
+                      <ChevronDown />
+                    </label>
+                  ))}
+                  <button
+                    aria-label="Swap events"
+                    title="Swap events"
+                    class="swap btn"
+                    onClick={() => compare(t.b.id, t.a.id)}
+                  >
+                    <ArrowUpDown />
+                  </button>
+                </div>
+              </div>
+              <Playback
+                key={version + "-" + t.a.id + "-" + t.b.id}
+                paused={!!modal}
+                s={s}
+                delta={delta}
+                raw={raw}
+                observed={t.b.time - t.a.time}
+                seek={(n) => {
+                  setTarget(n);
+                  setRecorded(false);
+                }}
+              />
+            </section>
+          )}
+        </div>
+        <Constraints
           key={version}
           t={t}
           s={s}
           offsets={offsets}
-          recorded={raw}
-          setRecorded={setRecorded}
+          raw={raw}
           inspect={setModal}
         />
-        {s.kind === "conflict" ? (
-          <div class="card warning">
-            <h2>
-              <TriangleAlert />
-              Conflicting evidence
-            </h2>
-            <p>
-              No clock settings satisfy lines {s.cycle.map(Math.abs).join(", ")}{" "}
-              together. The timeline shows recorded times.
-            </p>
-            <button class="btn" onClick={() => setModal("proof")}>
-              Inspect contradiction
-              <ArrowRight />
-            </button>
-          </div>
-        ) : (
-          <section class="card comparison">
-            <div class="selects">
-              <h2>
-                <GitCompareArrows />
-                Compare events
-              </h2>
-              <div class="pairs">
-                {(["a", "b"] as const).map((key, i) => (
-                  <label class={"event p" + i} key={key}>
-                    <b>{key.toUpperCase()}</b>
-                    <select
-                      aria-label={"Event " + key.toUpperCase()}
-                      value={t[key].id}
-                      onChange={(e) => choose(key, e.currentTarget.value)}
-                    >
-                      {Array.from(t.events.values()).map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {t.clocks[e.clock - 1].name} · {e.id}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown />
-                  </label>
-                ))}
-                <button
-                  aria-label="Swap events"
-                  title="Swap events"
-                  class="swap btn"
-                  onClick={() => compare(t.b.id, t.a.id)}
-                >
-                  <ArrowUpDown />
-                </button>
-              </div>
-            </div>
-            <Result
-              s={s}
-              delta={delta}
-              raw={raw}
-              observed={t.b.time - t.a.time}
-              showProof={() => setModal("proof")}
-              seek={(n) => {
-                setTarget(n);
-                setRecorded(false);
-              }}
-            />
-          </section>
-        )}
         <footer>
           <span>
             <ShieldCheck />
             Verified locally · No data uploaded
           </span>
+          {location.protocol !== "file:" && (
+            <a href="./index.html" download="skew.html">
+              <Download />
+              Download offline app
+            </a>
+          )}
           <a
             href="https://github.com/ewwhardik/skew"
             target="_blank"
@@ -274,7 +483,7 @@ function App() {
         </footer>
       </div>
       <dialog
-        aria-label={title}
+        aria-label={title ?? undefined}
         ref={dialog}
         onCancel={() => setModal(null)}
         onClick={(e) => {
@@ -282,7 +491,7 @@ function App() {
         }}
       >
         {modal && (
-          <div class="dialogbody">
+          <div class="dialogbody" key={title}>
             <div class="modalhead">
               <h2>{title}</h2>
               <button aria-label="Close" onClick={() => setModal(null)}>
@@ -297,6 +506,8 @@ function App() {
                 load={load}
                 importing={modal === "import"}
               />
+            ) : modal === "a" || modal === "b" ? (
+              <EventPicker t={t} choose={(id) => choose(modal, id)} />
             ) : modal === "scan" ? (
               s.kind === "range" && (
                 <ScanDialog
@@ -312,8 +523,12 @@ function App() {
                   }}
                 />
               )
+            ) : modal === "plan" ? (
+              <Plan t={t} source={source} />
             ) : modal === "proof" ? (
               <Proof source={source} s={s} t={t} exportProof={exportProof} />
+            ) : "name" in modal ? (
+              <EditClock clock={modal} source={source} load={load} />
             ) : (
               <SpanInfo
                 span={modal}

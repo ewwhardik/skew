@@ -49,7 +49,24 @@ The scan initializes a C by C matrix directly from clock bounds. An upper bound 
 
 For every pair of endpoints on different clocks, add the forward bound to the recorded gap for the maximum. Subtract the reverse bound for the minimum. The recorded ordering is impossible when its sign does not occur anywhere in that interval. Zero is its own sign. If the observed relation survives, count the distinct possible signs to distinguish confirmed, two-way and three-way outcomes. Each interval is a separate statement. The witnesses for two pairs can require incompatible settings.
 
-This costs O(C³ + L + N²) time and O(C² + N²) space for N endpoints. The UI paginates results but the scan stores them all. At the input limits, 512 endpoints distributed as evenly as possible over 48 clocks yield 128,320 cross-clock pairs. The selected cross-clock pair is compared with its proof-producing solution, reversing the sign and swapping the bounds when necessary. The small-network tests also compare every pair against enumeration.
+This costs O(C³ + L + N²) time and O(C² + N) auxiliary space for N endpoints. For each first endpoint we store cumulative counts per category. To read a page we skip rows outside the requested ranks, reconstruct the remaining pairs and compute their exact bounds. Filtering rebuilds the counts. At the input limits 4,096 endpoints distributed evenly over 128 clocks yield 8,323,072 cross-clock pairs. The selected comparison is checked against its proof-producing solution. Small-network tests compare every pair with enumeration.
+
+The matrix uses bigint. Each timestamp and each feasible clock correction has magnitude below 10¹⁵ ticks. Differences are below 2 × 10¹⁵ and adjusted gaps below 4 × 10¹⁵, safely inside the exact integer range of binary64. The scan uses this fact for classification. Returned bounds always use bigint.
+
+## Which measurement would settle the order?
+
+Suppose the order is ambiguous. A new measurement could pin the correction of clock k to an integer m within its feasible window. This adds edges 0 → k with weight m and k → 0 with weight −m. A shortest simple path can use at most one new edge. To guarantee that A precedes B, the lower gap g − D(b,a) must be at least one tick. The two new routes from b to a have lengths
+
+- D(b,0) + m + D(k,a)
+- D(b,k) − m + D(0,a)
+
+At least one must be at most g − 1. Solve each inequality for m and intersect with the feasible window. Reverse the pair for the other direction. The result covers every single feasible clock reading that forces a strict order. A measurement with an error interval contained in such a range suffices too. The [planner](../core/calibrate.ts) checks all clocks, including clocks outside the comparison. The [oracle](../tests/solve.test.mjs) groups feasible assignments by each individual reading and checks the predicted outcomes.
+
+For checkout, ledger ≥ +2.001 ms forces payments ≥ −7.999 ms because the last hop into the ledger allows at most 56 ms against a recorded 46 ms. The timeout therefore leads by at least 0.001 ms. A preview changes a **copy** of the input and exports its own proof. This proves a conditional implication. An operator would still have to obtain that measurement.
+
+## Clock segments
+
+A shift is a difference constraint directly on the corrections. Drift between two increasing recorded readings t₁ and t₂ limits the absolute change in correction to floor((t₂ − t₁) × ppm / 1,000,000) ticks. We use elapsed **recorded** time as the denominator. The floor is exact because corrections are integer ticks. For 60 seconds at 50 ppm this gives ±3 ms. A clock jump of +100 ms reduces the next correction by 100 ms. A separate sample segment permits another ±2 ms without changing earlier readings. These are explicit constraints between segments. No drift can occur inside a single span.
 
 ## Measured example
 
@@ -57,11 +74,11 @@ In [worker.skew](../examples/worker.skew), call 1 returned at 4.104 ms, yet its 
 
 ## Finding a possible measurement error
 
-Any one-bound relaxation capable of fixing the trace must touch the displayed negative cycle. For each candidate edge u → v, remove it and search from v. Every vertex stays reachable because a simple path from v never returns to v. A remaining negative cycle eliminates this candidate. Otherwise the least allowed replacement weight is −D(v, u). A smaller value would recreate a negative cycle, and that value suffices because every new cycle must use the restored edge. Convert back to the line's units and reject negative delays or out-of-range values. Different candidates are alternatives. They cannot identify which measurement was actually wrong.
+Any one-bound relaxation capable of fixing the trace must touch the displayed negative cycle. For each candidate edge u → v, remove it and search from v. Every vertex stays reachable because a simple path from v never returns to v. A remaining negative cycle eliminates this candidate. Otherwise the least allowed replacement weight is −D(v, u). A smaller value would recreate a negative cycle, and that value suffices because every new cycle must use the restored edge. Convert back to the line's units and reject negative delays or out-of-range values. Signed shifts can be negative. A drift rate changes two bounds together, so the diagnostic holds these rates fixed. Different candidates are alternatives. They cannot identify which measurement was actually wrong.
 
 ## Cost and limits
 
-With C clocks and L links the graph has V = C + 1 vertices and E = 2(C + L) edges. Four Bellman–Ford searches cost O(VE) time and O(V + E) auxiliary space. Checking potential relaxations on a cycle takes at most V additional searches, O(V²E) worst case. A replay after solving uses O(V) arithmetic. The graph has at most 49 vertices and 1,120 edges. The UI recomputes chart layout from the spans. Very short spans can be narrower than a pixel, so use the event lists or inspect a span for exact times.
+With C clocks and L timing rules the graph has V = C + 1 vertices and E = 2(C + L) edges. Four Bellman–Ford searches cost O(VE) time and O(V + E) auxiliary space. Checking potential relaxations on a cycle takes at most V additional searches, O(V²E) worst case. A replay after solving uses O(V) arithmetic. The graph has at most 129 vertices and 8,448 edges. The UI recomputes chart layout from the spans. Very short spans can be narrower than a pixel, so use the event lists or inspect a span for exact times.
 
 ## Review path
 

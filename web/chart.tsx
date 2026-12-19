@@ -12,6 +12,7 @@ import {
   Scan,
   ArrowRight,
   Clock3,
+  Focus,
 } from "lucide-preact";
 import type { Trace, Span, Event } from "../core/trace.ts";
 import { ms } from "../core/trace.ts";
@@ -19,7 +20,7 @@ import type { Solution } from "../core/solve.ts";
 
 export const signed = (v: bigint) => (v > 0n ? "+" : "") + ms(v);
 const icons = [Globe, Layers, Boxes, CreditCard, Database, Server];
-const color = (i: number) => "tint c" + (i % 6);
+export const color = (i: number) => "tint c" + (i % 6);
 type Props = {
   t: Trace;
   s: Solution;
@@ -28,20 +29,27 @@ type Props = {
   setRecorded: (r: boolean) => void;
   inspect: (span: Span) => void;
 };
-const rowHeight = 62;
+const rowHeight = 61;
+const spanId = (e: Event) => e.id.split(".")[0];
 
 // Hold the viewport still across all feasible replays. Raw mode gets its
 // own scale so that a displaced clock cannot compress the corrected view.
 // Parallel or overlapping spans get separate tracks, including their uncertainty.
-function layout(t: Trace, s: Solution, recorded: boolean) {
+function layout(t: Trace, s: Solution, recorded: boolean, focus: boolean) {
   const windows = !recorded && s.kind === "range" ? s.windows : [];
   const rows: Span[][] = [];
   const tracks = new Map<string, number>();
   let lo = Infinity,
     hi = -Infinity;
+
+  const visible = focus
+    ? t.spans.filter(
+        (span) => span.id === spanId(t.a) || span.id === spanId(t.b),
+      )
+    : t.spans;
   for (const [index] of t.clocks.entries()) {
     const { low, high } = windows[index + 1] ?? { low: 0n, high: 0n };
-    const spans = t.spans
+    const spans = visible
       .filter((span) => span.clock === index + 1)
       .sort((a, b) => Number(a.start - b.start));
     const ends: bigint[] = [];
@@ -74,7 +82,21 @@ function layout(t: Trace, s: Solution, recorded: boolean) {
     BigInt(start + i * step),
   );
   const pct = (n: bigint) => ((Number(n) - start) * 100) / size;
-  return { rows, tracks, ticks, pct };
+  // Parallel constraints on identical endpoints need only one visible arrow.
+  const distinct = new Set<string>();
+  const arrows = t.links.filter((l) => {
+    if (
+      l.kind === "shift" ||
+      !tracks.has(spanId(l.from)) ||
+      !tracks.has(spanId(l.to))
+    )
+      return false;
+    const key = l.from.id + " " + l.to.id;
+    if (distinct.has(key)) return false;
+    distinct.add(key);
+    return true;
+  });
+  return { rows, tracks, ticks, pct, focus, arrows };
 }
 
 export function Timeline({
@@ -87,10 +109,12 @@ export function Timeline({
 }: Props) {
   const [zoom, setZoom] = useState(1),
     [links, setLinks] = useState(true);
+  const large = t.spans.length > 80;
+  const [onlyPair, focusPair] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
-  const { rows, tracks, ticks, pct } = useMemo(
-    () => layout(t, s, recorded),
-    [t, s, recorded],
+  const { rows, tracks, ticks, pct, focus, arrows } = useMemo(
+    () => layout(t, s, recorded, large || onlyPair),
+    [t, s, recorded, large, onlyPair],
   );
   const x = (e: Event) => pct(e.time + offsets[e.clock]);
   const y = (e: Event) => (tracks.get(e.id.split(".")[0])! + 0.5) * rowHeight;
@@ -152,6 +176,18 @@ export function Timeline({
           </div>
         </div>
       </div>
+      {large && focus && (
+        <p class="note">
+          Focused on A and B. Browse all {t.spans.length} spans below or change
+          either event.
+        </p>
+      )}
+      {links && arrows.length > 128 && (
+        <p class="note">
+          Showing the first 128 endpoint connections. All rules are listed below
+          and included in the proof.
+        </p>
+      )}
       <div class="scroll" ref={frame}>
         <div
           class="chart"
@@ -221,6 +257,14 @@ export function Timeline({
                   style={{ left: pct(n) + "%" }}
                 />
               ))}
+              {[t.a, t.b].map((e, i) => (
+                <i
+                  key={i}
+                  aria-hidden="true"
+                  class={"cursor p" + i}
+                  style={{ left: x(e) + "%" }}
+                />
+              ))}
               {links && (
                 <svg
                   class="connectors"
@@ -228,7 +272,7 @@ export function Timeline({
                   preserveAspectRatio="none"
                   viewBox={`0 0 1000 ${height}`}
                 >
-                  {t.links.map(({ from, to, line }) => {
+                  {arrows.slice(0, 128).map(({ from, to, line }) => {
                     const a = 10 * x(from),
                       b = 10 * x(to),
                       top = y(from),
@@ -319,8 +363,23 @@ export function Timeline({
         )}
         <span>
           <ArrowRight />
-          Causal link
+          Timing rule
         </span>
+        {!large && t.spans.length > 2 && (
+          <button
+            class="focuspair"
+            aria-pressed={onlyPair}
+            title="Fit only the spans containing A and B"
+            onClick={() => {
+              focusPair(!onlyPair);
+              changeZoom(1);
+              frame.current!.scrollTop = 0;
+            }}
+          >
+            <Focus />
+            {onlyPair ? "All spans" : "Focus A/B"}
+          </button>
+        )}
         <button
           role="switch"
           aria-checked={links}
@@ -380,11 +439,11 @@ export function SpanInfo({
             ))}
         </div>
       ))}
-      <h3>Related links</h3>
+      <h3>Related timing rules</h3>
       {!links.length && <p>No links declared for this span.</p>}
       {links.map((l) => (
         <p key={l.line}>
-          {l.from.id} → {l.to.id} · {ms(l.low)} to {ms(l.high)} ms
+          {l.kind} · {l.from.id} → {l.to.id} · {ms(l.low)} to {ms(l.high)} ms
         </p>
       ))}
     </>

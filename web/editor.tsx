@@ -1,3 +1,4 @@
+import { fromActions } from "../core/actions.ts";
 import { useRef, useState } from "preact/hooks";
 import { FileCode2, RotateCcw, Download, ArrowRight } from "lucide-preact";
 import { verify } from "../core/proof.ts";
@@ -59,7 +60,13 @@ export function Editor({
     try {
       if (json) {
         if (value.length > JSON_LIMIT) throw new Error("JSON exceeds 2 MiB.");
-        if (JSON.parse(value)?.format === "skew/1") {
+        const data = JSON.parse(value);
+        if (Array.isArray(data?.jobs) && !data?.format && !data?.data) {
+          setValue(fromActions(value));
+          setError(
+            "Converted. Assumes each UTC timestamp is truncated to whole seconds. Check the clock bounds before applying.",
+          );
+        } else if (data?.format === "skew/1") {
           verify(value);
           setValue(JSON.parse(value).source);
           setError("Proof verified. Apply to open its trace.");
@@ -91,8 +98,8 @@ export function Editor({
   return (
     <>
       <p>
-        Paste a trace or open a .skew file, Jaeger JSON or exported proof.
-        Everything stays on this device.
+        Paste a trace or open a .skew file, Jaeger JSON, GitHub Actions jobs
+        JSON or an exported proof. Everything stays on this device.
       </p>
       <input
         ref={input}
@@ -122,6 +129,9 @@ export function Editor({
       </div>
       <textarea
         aria-label="Trace source"
+        wrap="off"
+        autoComplete="off"
+        autoCorrect="off"
         spellcheck={false}
         placeholder={checkout}
         value={value}
@@ -178,6 +188,12 @@ export function Guide() {
       </p>
       <h3>Reading the timeline</h3>
       <p>
+        Select What would settle it? to find which single-clock measurements
+        would prove the order. Export a hypothetical proof to check a proposed
+        measurement separately. Change clock bounds below the chart and use Undo
+        to restore the original evidence.
+      </p>
+      <p>
         Use Scan pairs to check every pair of endpoints on different clocks.
         Ruled out means the recorded order or tie cannot be true. Select a
         finding to replay it and inspect the proof.
@@ -206,8 +222,10 @@ span query db 3 12 Query
 link read.start query.start 0 6
 compare read.end query.end`}</pre>
       <p>
-        Only declared links constrain different clocks. Clock drift and
-        measurement error within a clock are outside this model.{" "}
+        Use separate clocks for segments. Drift bounds elapsed time between two
+        events in parts per million. Shift bounds the change in correction after
+        a clock jump or a noisy reading. Try Drifting sensor from the title
+        menu.{" "}
         <a
           href="https://github.com/ewwhardik/skew#trace-format"
           target="_blank"
