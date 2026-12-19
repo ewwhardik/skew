@@ -11,10 +11,11 @@
     "check": "tsc --noEmit",
     "build": "node build.mjs",
     "start": "node build.mjs --serve",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=chromium",
+    "browsers": "playwright test",
     "verify": "npm test && npm run check && npm run build && npm run e2e",
     "judge": "npm ci && node scripts/judge.mjs",
-    "publish:pages": "npm run verify && node scripts/pages.mjs"
+    "ci": "npm run check && npm run build && npm run browsers"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
