@@ -342,7 +342,7 @@ export function SpanInfo({
   span: Span;
   t: Trace;
   offsets: bigint[];
-  choose: (which: "a" | "b", id: string) => void;
+  choose?: (which: "a" | "b", id: string) => void;
 }) {
   const clock = t.clocks[span.clock - 1];
   const links = t.links.filter((l) =>
@@ -355,7 +355,8 @@ export function SpanInfo({
       </p>
       <p>
         <Clock3 /> Clock correction between {signed(clock.low)} and{" "}
-        {signed(clock.high)} ms before links.
+        {signed(clock.high)} ms before links. Displayed offset{" "}
+        {signed(offsets[span.clock])} ms.
       </p>
       {(["start", "end"] as const).map((side) => (
         <div key={side} class="endpoint">
@@ -366,15 +367,16 @@ export function SpanInfo({
             </strong>
             <small>Recorded at {ms(span[side])} ms</small>
           </div>
-          {(["a", "b"] as const).map((which) => (
-            <button
-              class="btn"
-              key={which}
-              onClick={() => choose(which, span.id + "." + side)}
-            >
-              Set {which.toUpperCase()}
-            </button>
-          ))}
+          {choose &&
+            (["a", "b"] as const).map((which) => (
+              <button
+                class="btn"
+                key={which}
+                onClick={() => choose(which, span.id + "." + side)}
+              >
+                Set {which.toUpperCase()}
+              </button>
+            ))}
         </div>
       ))}
       <h3>Related links</h3>

@@ -178,6 +178,11 @@ export function Guide() {
       </p>
       <h3>Reading the timeline</h3>
       <p>
+        Use Scan pairs to check every pair of endpoints on different clocks.
+        Ruled out means the recorded order or tie cannot be true. Select a
+        finding to replay it and inspect the proof.
+      </p>
+      <p>
         Recorded shows original timestamps. Corrected shows one possible
         history. Stripes mark the full extent a span can occupy. Arrows connect
         events with known delay limits. Select any span to compare its start or

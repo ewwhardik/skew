@@ -1,5 +1,11 @@
 import { render } from "preact";
-import { useEffect, useRef, useState, useMemo } from "preact/hooks";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "preact/hooks";
 import {
   BookOpen,
   Upload,
@@ -16,6 +22,7 @@ import {
   TriangleAlert,
   GitCompareArrows,
   ShieldCheck,
+  Radar,
 } from "lucide-preact";
 import { parse, withPair } from "../core/trace.ts";
 import type { Span } from "../core/trace.ts";
@@ -24,6 +31,7 @@ import { solve, replay } from "../core/solve.ts";
 import { certificate, verify } from "../core/proof.ts";
 import { Editor, Guide, save } from "./editor.tsx";
 import { Proof, Result } from "./evidence.tsx";
+import { ScanDialog } from "./scan.tsx";
 import { Timeline, SpanInfo } from "./chart.tsx";
 import checkout from "../examples/checkout.skew";
 import retry from "../examples/retry.skew";
@@ -32,7 +40,7 @@ import conflict from "../examples/conflict.skew";
 import "./style.css";
 
 const scenarios = [checkout, retry, tie, conflict];
-type Modal = "guide" | "edit" | "proof" | "import" | Span | null;
+type Modal = "guide" | "edit" | "proof" | "import" | "scan" | Span | null;
 
 function App() {
   const [source, setSource] = useState(checkout);
@@ -49,7 +57,7 @@ function App() {
     verify(proof, source);
     return { t, s, proof };
   }, [source]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (modal) dialog.current?.showModal();
     else dialog.current?.close();
   }, [modal]);
@@ -60,7 +68,9 @@ function App() {
   }, [notice]);
   const raw = s.kind === "conflict" || recorded;
   const delta = s.kind === "range" ? (target ?? s.max.delta) : 0n;
-  const offsets = raw ? Array(t.clocks.length + 1).fill(0n) : replay(s, delta);
+  const offsets = raw
+    ? Array<bigint>(t.clocks.length + 1).fill(0n)
+    : replay(s, delta);
   function load(text: string, reset = true) {
     parse(text);
     setSource(text);
@@ -87,6 +97,7 @@ function App() {
           guide: "How Skew works",
           edit: "Edit trace",
           proof: "Order proof",
+          scan: "Event order scan",
           import: "Import trace",
         }[modal];
   return (
@@ -156,10 +167,18 @@ function App() {
               </span>
             </div>
           </div>
-          <button class="btn edit" onClick={() => setModal("edit")}>
-            <Pencil />
-            Edit trace
-          </button>
+          <div class="traceactions">
+            {s.kind === "range" && (
+              <button class="btn scanbtn" onClick={() => setModal("scan")}>
+                <Radar />
+                Scan pairs
+              </button>
+            )}
+            <button class="btn edit" onClick={() => setModal("edit")}>
+              <Pencil />
+              Edit trace
+            </button>
+          </div>
         </div>
         <Timeline
           key={version}
@@ -249,6 +268,7 @@ function App() {
         </footer>
       </div>
       <dialog
+        aria-label={title}
         ref={dialog}
         onCancel={() => setModal(null)}
         onClick={(e) => {
@@ -271,10 +291,27 @@ function App() {
                 load={load}
                 importing={modal === "import"}
               />
+            ) : modal === "scan" ? (
+              <ScanDialog
+                t={t}
+                select={(a, b) => {
+                  compare(a, b);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector(".comparison")
+                      ?.scrollIntoView({ block: "nearest" }),
+                  );
+                }}
+              />
             ) : modal === "proof" ? (
               <Proof source={source} s={s} t={t} exportProof={exportProof} />
             ) : (
-              <SpanInfo span={modal} t={t} choose={choose} offsets={offsets} />
+              <SpanInfo
+                span={modal}
+                t={t}
+                choose={s.kind === "range" ? choose : undefined}
+                offsets={offsets}
+              />
             )}
           </div>
         )}

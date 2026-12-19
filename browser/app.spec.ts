@@ -128,3 +128,101 @@ test("small screens fit both pins, editor and full trace offline", async ({
   await page.getByText("Guide").click();
   await expect(page.getByRole("dialog")).toContainText("Reading the timeline");
 });
+test("scan drills into the recorded order that cannot have happened and verifies its proof", async ({
+  page,
+}) => {
+  await page
+    .getByLabel("Load example")
+    .selectOption({ label: "Duplicate retry" });
+  await page.getByText("Scan pairs").click();
+  const box = page.getByRole("dialog");
+  await expect(box).toContainText("24 cross-clock pairs");
+  await expect(box.getByRole("button", { name: /Ruled out/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await box.getByRole("button", { name: /Confirmed/ }).click();
+  await box.getByLabel("Next pairs").click();
+  await expect(box).toContainText("7–12 of 20");
+  await box.getByLabel("Previous pairs").click();
+  await box.getByRole("button", { name: /Ruled out/ }).click();
+  await box.getByRole("searchbox").fill("missing");
+  await expect(box).toContainText("No matching");
+  await box.getByRole("searchbox").fill("save");
+  await box.getByRole("button", { name: /save.start.*work.end/ }).click();
+  await expect(page.getByText("B always first")).toBeVisible();
+  await page.getByText("Recorded", { exact: true }).click();
+  await expect(page.locator(".playhead")).toContainText(
+    "Outside feasible range",
+  );
+  await expect(page.locator(".playhead strong")).toHaveText("+32 ms");
+  await page.getByText("View proof").click();
+  await expect(box).toContainText("Minimum · -16 ms");
+  await expect(box).toContainText("Maximum · -6 ms");
+  const download = page.waitForEvent("download");
+  await box.getByText("Export proof").click();
+  const trace = verify(readFileSync(await (await download).path(), "utf8"));
+  expect([trace.a.id, trace.b.id]).toEqual(["save.start", "work.end"]);
+});
+test("microsecond replay and labels survive maximum timestamps on a 320px screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const x = "999999999999.999";
+  await page.getByText("Edit trace").click();
+  await page
+    .getByLabel("Trace source")
+    .fill(
+      [
+        "clock a -" + x + " " + x,
+        "clock b -" + x + " " + x,
+        "span a a -" + x + " -" + x,
+        "span b b " + x + " " + x,
+        "compare a.end b.end",
+      ].join("\n"),
+    );
+  await page.getByText("Apply trace").click();
+  await page.evaluate(() => document.fonts.ready);
+  const axis = (await page.locator(".plot .axis").boundingBox())!;
+  for (const tick of await page.locator(".tick").all()) {
+    const rect = (await tick.boundingBox())!;
+    expect(rect.y).toBeGreaterThanOrEqual(axis.y);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(axis.y + axis.height);
+  }
+  await expect(page.locator(".playhead strong")).toHaveText(
+    "+3999999999999.996 ms",
+  );
+  await page.getByRole("slider").press("ArrowLeft");
+  await expect(page.locator(".playhead strong")).toHaveText(
+    "+3999999999999.995 ms",
+  );
+  await page.getByText("Scan pairs").click();
+  await expect(page.getByRole("dialog")).toContainText("4 cross-clock pairs");
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+});
+test("conflicts disable pair choices and single clocks explain why a scan is empty", async ({
+  page,
+}) => {
+  await page
+    .getByLabel("Load example")
+    .selectOption({ label: "Impossible handoff" });
+  await page.getByLabel("Inspect Process task").click();
+  await expect(
+    page.getByRole("dialog", { name: "Process task" }),
+  ).toBeVisible();
+  await expect(page.getByText("Set A")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByText("Edit trace").click();
+  await page
+    .getByLabel("Trace source")
+    .fill("clock a 0 0\nspan a a 1 3\ncompare a.start a.end");
+  await page.getByText("Apply trace").click();
+  await page.getByText("Scan pairs").click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "All events share one clock",
+  );
+});
